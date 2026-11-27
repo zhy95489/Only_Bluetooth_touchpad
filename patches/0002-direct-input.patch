@@ -1,0 +1,269 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: jqssun <jqssun+git@googlemail.com>
+Date: Tue, 28 Apr 2026 21:11:31 -0700
+Subject: [PATCH] direct input
+
+
+diff --git a/app/src/main/java/com/atharok/btremote/common/utils/AppIcons.kt b/app/src/main/java/com/atharok/btremote/common/utils/AppIcons.kt
+index 1c9ec30..99ed6b8 100644
+--- a/app/src/main/java/com/atharok/btremote/common/utils/AppIcons.kt
++++ b/app/src/main/java/com/atharok/btremote/common/utils/AppIcons.kt
+@@ -7,2 +7,3 @@ import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
++import androidx.compose.material.icons.automirrored.rounded.Input
+ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+@@ -167,2 +168,3 @@ object AppIcons {
+     val Send get() = Icons.AutoMirrored.Rounded.Send
++    val Input get() = Icons.AutoMirrored.Rounded.Input
+ 
+diff --git a/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt b/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt
+index 8b5189f..b1cd4e6 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt
+@@ -462,3 +462,4 @@ private fun KeyboardModalBottomSheet(
+             },
+-            onShowKeyboardBottomSheetChanged = onShowKeyboardChanged
++            onShowKeyboardBottomSheetChanged = onShowKeyboardChanged,
++            virtualKeyboardLayout = virtualKeyboardLayout
+         )
+diff --git a/app/src/main/java/com/atharok/btremote/ui/views/keyboard/AndroidKeyMapper.kt b/app/src/main/java/com/atharok/btremote/ui/views/keyboard/AndroidKeyMapper.kt
+new file mode 100644
+index 0000000..15c76f0
+--- /dev/null
++++ b/app/src/main/java/com/atharok/btremote/ui/views/keyboard/AndroidKeyMapper.kt
+@@ -0,0 +1,98 @@
++package com.atharok.btremote.ui.views.keyboard
++
++import androidx.compose.ui.input.key.Key
++import androidx.compose.ui.input.key.KeyEvent
++import androidx.compose.ui.input.key.isAltPressed
++import androidx.compose.ui.input.key.isCtrlPressed
++import androidx.compose.ui.input.key.isMetaPressed
++import androidx.compose.ui.input.key.isShiftPressed
++import androidx.compose.ui.input.key.key
++import com.atharok.btremote.domain.entities.remoteInput.keyboard.KeyboardKey
++
++object AndroidKeyMapper {
++    private val inputs: Map<Key, Byte> = mapOf(
++        Key.One to KeyboardKey.ROW_1_KEY_01.byte,
++        Key.Two to KeyboardKey.ROW_1_KEY_02.byte,
++        Key.Three to KeyboardKey.ROW_1_KEY_03.byte,
++        Key.Four to KeyboardKey.ROW_1_KEY_04.byte,
++        Key.Five to KeyboardKey.ROW_1_KEY_05.byte,
++        Key.Six to KeyboardKey.ROW_1_KEY_06.byte,
++        Key.Seven to KeyboardKey.ROW_1_KEY_07.byte,
++        Key.Eight to KeyboardKey.ROW_1_KEY_08.byte,
++        Key.Nine to KeyboardKey.ROW_1_KEY_09.byte,
++        Key.Zero to KeyboardKey.ROW_1_KEY_10.byte,
++        Key.Minus to KeyboardKey.ROW_1_KEY_11.byte,
++        Key.Equals to KeyboardKey.ROW_1_KEY_12.byte,
++        Key.Grave to KeyboardKey.ROW_1_KEY_00.byte,
++        Key.Q to KeyboardKey.ROW_2_KEY_00.byte,
++        Key.W to KeyboardKey.ROW_2_KEY_01.byte,
++        Key.E to KeyboardKey.ROW_2_KEY_02.byte,
++        Key.R to KeyboardKey.ROW_2_KEY_03.byte,
++        Key.T to KeyboardKey.ROW_2_KEY_04.byte,
++        Key.Y to KeyboardKey.ROW_2_KEY_05.byte,
++        Key.U to KeyboardKey.ROW_2_KEY_06.byte,
++        Key.I to KeyboardKey.ROW_2_KEY_07.byte,
++        Key.O to KeyboardKey.ROW_2_KEY_08.byte,
++        Key.P to KeyboardKey.ROW_2_KEY_09.byte,
++        Key.LeftBracket to KeyboardKey.ROW_2_KEY_10.byte,
++        Key.RightBracket to KeyboardKey.ROW_2_KEY_11.byte,
++        Key.A to KeyboardKey.ROW_3_KEY_00.byte,
++        Key.S to KeyboardKey.ROW_3_KEY_01.byte,
++        Key.D to KeyboardKey.ROW_3_KEY_02.byte,
++        Key.F to KeyboardKey.ROW_3_KEY_03.byte,
++        Key.G to KeyboardKey.ROW_3_KEY_04.byte,
++        Key.H to KeyboardKey.ROW_3_KEY_05.byte,
++        Key.J to KeyboardKey.ROW_3_KEY_06.byte,
++        Key.K to KeyboardKey.ROW_3_KEY_07.byte,
++        Key.L to KeyboardKey.ROW_3_KEY_08.byte,
++        Key.Semicolon to KeyboardKey.ROW_3_KEY_09.byte,
++        Key.Apostrophe to KeyboardKey.ROW_3_KEY_10.byte,
++        Key.Backslash to KeyboardKey.ROW_3_KEY_11.byte,
++        Key.Z to KeyboardKey.ROW_4_KEY_01.byte,
++        Key.X to KeyboardKey.ROW_4_KEY_02.byte,
++        Key.C to KeyboardKey.ROW_4_KEY_03.byte,
++        Key.V to KeyboardKey.ROW_4_KEY_04.byte,
++        Key.B to KeyboardKey.ROW_4_KEY_05.byte,
++        Key.N to KeyboardKey.ROW_4_KEY_06.byte,
++        Key.M to KeyboardKey.ROW_4_KEY_07.byte,
++        Key.Comma to KeyboardKey.ROW_4_KEY_08.byte,
++        Key.Period to KeyboardKey.ROW_4_KEY_09.byte,
++        Key.Slash to KeyboardKey.ROW_4_KEY_10.byte,
++        Key.F1 to KeyboardKey.KEY_F1.byte,
++        Key.F2 to KeyboardKey.KEY_F2.byte,
++        Key.F3 to KeyboardKey.KEY_F3.byte,
++        Key.F4 to KeyboardKey.KEY_F4.byte,
++        Key.F5 to KeyboardKey.KEY_F5.byte,
++        Key.F6 to KeyboardKey.KEY_F6.byte,
++        Key.F7 to KeyboardKey.KEY_F7.byte,
++        Key.F8 to KeyboardKey.KEY_F8.byte,
++        Key.F9 to KeyboardKey.KEY_F9.byte,
++        Key.F10 to KeyboardKey.KEY_F10.byte,
++        Key.F11 to KeyboardKey.KEY_F11.byte,
++        Key.F12 to KeyboardKey.KEY_F12.byte,
++        Key.Enter to KeyboardKey.KEY_ENTER.byte,
++        Key.Escape to KeyboardKey.KEY_ESCAPE.byte,
++        Key.Backspace to KeyboardKey.KEY_DELETE.byte,
++        Key.Tab to KeyboardKey.KEY_TAB.byte,
++        Key.Spacebar to KeyboardKey.KEY_SPACE_BAR.byte,
++        Key.DirectionRight to KeyboardKey.KEY_RIGHT_ARROW.byte,
++        Key.DirectionLeft to KeyboardKey.KEY_LEFT_ARROW.byte,
++        Key.DirectionDown to KeyboardKey.KEY_DOWN_ARROW.byte,
++        Key.DirectionUp to KeyboardKey.KEY_UP_ARROW.byte,
++        Key.PrintScreen to KeyboardKey.KEY_PRINT_SCREEN.byte,
++    )
++
++    fun getKeyboardReport(keyEvent: KeyEvent): ByteArray? {
++        val key = inputs[keyEvent.key] ?: return null
++        return byteArrayOf(keyEvent.modifierByte(), key)
++    }
++
++    private fun KeyEvent.modifierByte(): Byte {
++        var value = 0
++        if(isCtrlPressed) value = value or KeyboardKey.KEY_CTRL_LEFT.byte.toInt()
++        if(isShiftPressed) value = value or KeyboardKey.KEY_SHIFT_LEFT.byte.toInt()
++        if(isAltPressed) value = value or KeyboardKey.KEY_ALT.byte.toInt()
++        if(isMetaPressed) value = value or KeyboardKey.KEY_META_LEFT.byte.toInt()
++        return value.toByte()
++    }
++}
+diff --git a/app/src/main/java/com/atharok/btremote/ui/views/keyboard/VirtualKeyboard.kt b/app/src/main/java/com/atharok/btremote/ui/views/keyboard/VirtualKeyboard.kt
+index c49c7e0..2d386d2 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/views/keyboard/VirtualKeyboard.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/views/keyboard/VirtualKeyboard.kt
+@@ -14,2 +14,6 @@ import androidx.compose.foundation.text.KeyboardActions
+ import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LocalContentColor
++import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.OutlinedTextField
+@@ -24,2 +28,5 @@ import androidx.compose.ui.focus.FocusRequester
+ import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.input.key.KeyEventType
++import androidx.compose.ui.input.key.onPreviewKeyEvent
++import androidx.compose.ui.input.key.type
+ import androidx.compose.ui.platform.LocalLayoutDirection
+@@ -32,4 +39,5 @@ import com.atharok.btremote.R
+ import com.atharok.btremote.common.utils.AppIcons
++import com.atharok.btremote.common.utils.REMOTE_INPUT_NONE
+ import com.atharok.btremote.domain.entities.remoteInput.RemoteButtonProperties
+-import com.atharok.btremote.ui.components.BasicIconButton
++import com.atharok.btremote.domain.entities.remoteInput.keyboard.virtualKeyboard.VirtualKeyboardLayout
+ import com.atharok.btremote.ui.components.customButtons.RemoteIconSurfaceButton
+@@ -43,2 +51,3 @@ fun VirtualKeyboardModalBottomSheet(
+     onShowKeyboardBottomSheetChanged: (Boolean) -> Unit,
++    virtualKeyboardLayout: VirtualKeyboardLayout,
+     modifier: Modifier = Modifier
+@@ -52,2 +61,3 @@ fun VirtualKeyboardModalBottomSheet(
+         val textState = remember { mutableStateOf("") }
++        val directInputState = remember { mutableStateOf(false) }
+ 
+@@ -66,2 +76,5 @@ fun VirtualKeyboardModalBottomSheet(
+             sendTextReport = sendTextReport,
++            directInputMode = directInputState.value,
++            onDirectInputModeChange = { directInputState.value = it },
++            virtualKeyboardLayout = virtualKeyboardLayout,
+             modifier = Modifier
+@@ -82,2 +95,5 @@ private fun StatelessKeyboardView(
+     sendTextReport: (String, Boolean) -> Unit,
++    directInputMode: Boolean,
++    onDirectInputModeChange: (Boolean) -> Unit,
++    virtualKeyboardLayout: VirtualKeyboardLayout,
+     modifier: Modifier = Modifier
+@@ -95,8 +111,36 @@ private fun StatelessKeyboardView(
+         ) {
++            IconButton(
++                onClick = { onDirectInputModeChange(!directInputMode) },
++                modifier = Modifier.weight(1f)
++            ) {
++                Icon(
++                    imageVector = AppIcons.Input,
++                    contentDescription = stringResource(id = R.string.direct_input),
++                    tint = if (directInputMode) MaterialTheme.colorScheme.primary else LocalContentColor.current
++                )
++            }
++
+             OutlinedTextField(
+-                value = text,
+-                onValueChange = onTextChange,
++                value = if (directInputMode) "" else text,
++                onValueChange = if (directInputMode) {
++                    { newText ->
++                        if (newText.isNotEmpty()) {
++                            sendKeyboardKeyReport(virtualKeyboardLayout.getKeyboardKey(newText.last()))
++                            sendKeyboardKeyReport(REMOTE_INPUT_NONE)
++                        }
++                    }
++                } else onTextChange,
+                 modifier = Modifier
+                     .weight(4f)
+-                    .focusRequester(focusRequester),
++                    .focusRequester(focusRequester)
++                    .onPreviewKeyEvent { keyEvent ->
++                        if (directInputMode && keyEvent.type == KeyEventType.KeyDown) {
++                            val mappedKey = AndroidKeyMapper.getKeyboardReport(keyEvent)
++                            if (mappedKey != null) {
++                                sendKeyboardKeyReport(mappedKey)
++                                sendKeyboardKeyReport(REMOTE_INPUT_NONE)
++                                true
++                            } else false
++                        } else false
++                    },
+                 keyboardOptions = KeyboardOptions.Default.copy(
+@@ -106,5 +150,7 @@ private fun StatelessKeyboardView(
+                     onDone = {
+-                        sendTextReport(text, true)
+-                        if(mustClearInputField) {
+-                            onTextChange("")
++                        if(!directInputMode) {
++                            sendTextReport(text, true)
++                            if(mustClearInputField) {
++                                onTextChange("")
++                            }
+                         }
+@@ -114,15 +160,20 @@ private fun StatelessKeyboardView(
+ 
+-            BasicIconButton(
++            IconButton(
+                 onClick = {
+-                    sendTextReport(text, false)
+-                    if(mustClearInputField) {
+-                        onTextChange("")
++                    if(!directInputMode) {
++                        sendTextReport(text, false)
++                        if(mustClearInputField) {
++                            onTextChange("")
++                        }
+                     }
+                 },
+-                icon = AppIcons.Send,
+-                contentDescription = stringResource(id = R.string.send),
++                enabled = !directInputMode,
+                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                 shape = CircleShape
+-            )
+-
++            ) {
++                Icon(
++                    imageVector = AppIcons.Send,
++                    contentDescription = stringResource(id = R.string.send)
++                )
++            }
+         }
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index e87d48a..2b2cb89 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -167,2 +167,3 @@
+     <string name="keyboard_arabic">Arabic</string>
++    <string name="direct_input">Direct Input</string>
+     <string name="send">Send</string>
+@@ -331,2 +332,2 @@
+ 
+-</resources>
+\ No newline at end of file
++</resources>

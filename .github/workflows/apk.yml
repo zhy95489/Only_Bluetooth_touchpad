@@ -1,0 +1,99 @@
+name: Build and release APK
+
+env:
+  main_project_module: app
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number, e.g. 1.0.0"
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Resolve version
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            v="${{ inputs.version }}"
+            v="${v#v}"
+          fi
+          echo "version=$v" >> "$GITHUB_ENV"
+          echo "Resolved version: $v"
+
+      - name: Use JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Apply patches
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          chmod +x ./build.sh ./src/gradlew
+          ./build.sh
+
+      - name: Build debug APK
+        run: |
+          cd src
+          ./gradlew assembleDefaultDebug --stacktrace
+
+      - name: Prepare release asset
+        run: |
+          cp src/app/build/outputs/apk/default/debug/app-default-debug.apk OnlyBluetoothTouchpad.apk
+          sha256sum OnlyBluetoothTouchpad.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          name: ${{ env.version }}
+          tag_name: v${{ env.version }}
+          body: |
+            # Only Bluetooth Touchpad ${{ env.version }}
+
+            First stable release.
+
+            ## Features
+
+            - Bluetooth HID mouse / trackpad.
+            - Single-finger pointer movement.
+            - Single tap and double tap.
+            - Tap-and-drag support.
+            - Adjustable tap-and-drag timing.
+            - Two-finger right click.
+            - Two-finger scrolling.
+            - Portrait-oriented full-screen touchpad UI.
+            - Dark theme.
+
+            ## Download
+
+            Download `OnlyBluetoothTouchpad.apk` from the release assets.
+            This is a Debug build (no new signing key was created).
+
+            ## Credits
+
+            Based on:
+            - Bluetooth HID Remote for Android by jqssun.
+            - Original BT Remote by Atharok.
+
+            ## License
+
+            GPL-3.0-only.
+          files: OnlyBluetoothTouchpad.apk

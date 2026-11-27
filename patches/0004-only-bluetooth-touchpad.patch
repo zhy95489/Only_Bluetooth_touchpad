@@ -1,0 +1,2774 @@
+From 28e66617d1c68f5d3651d42476c7baa5378df30a Mon Sep 17 00:00:00 2001
+From: zhy95489 <zhy95489@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 14:51:22 +0800
+Subject: [PATCH] Only Bluetooth Touchpad 1.0.0: full-screen touchpad, gestures
+ and settings
+
+---
+ app/build.gradle.kts                          |   7 +-
+ app/src/main/AndroidManifest.xml              |   1 +
+ .../btremote/common/utils/Constants.kt        |   5 +-
+ .../data/bluetooth/BluetoothHidCore.kt        |  41 +-
+ .../data/dataStore/SettingsDataStore.kt       |  20 +
+ .../repositories/DataStoreRepositoryImpl.kt   |   4 +
+ .../entities/settings/RemoteSettings.kt       |   7 +
+ .../repositories/DataStoreRepository.kt       |   2 +
+ .../domain/usecases/SettingsUseCase.kt        |   4 +
+ .../presentation/viewmodel/RemoteViewModel.kt |  16 +
+ .../viewmodel/SettingsViewModel.kt            |   4 +
+ .../btremote/ui/screens/RemoteScreen.kt       | 655 ++----------------
+ .../btremote/ui/screens/SettingsScreen.kt     |  49 ++
+ .../com/atharok/btremote/ui/theme/Color.kt    |   4 +-
+ .../com/atharok/btremote/ui/theme/Theme.kt    |  11 +-
+ .../btremote/ui/views/mouse/MousePad.kt       | 195 ++----
+ .../btremote/ui/views/mouse/MousePadLayout.kt | 151 ++++
+ .../views/mouse/TrackpadGestureRecognizer.kt  | 491 +++++++++++++
+ .../res/drawable/ic_launcher_foreground.xml   |  52 +-
+ .../main/res/drawable/ic_splash_screen.xml    | 145 +---
+ .../main/res/drawable/notification_icon.xml   |  41 +-
+ app/src/main/res/values-ar-rSA/strings.xml    |   2 +-
+ app/src/main/res/values-bg/strings.xml        |   4 +-
+ app/src/main/res/values-ca/strings.xml        |   2 +-
+ app/src/main/res/values-cs/strings.xml        |   4 +-
+ app/src/main/res/values-de/strings.xml        |   4 +-
+ app/src/main/res/values-el/strings.xml        |   4 +-
+ app/src/main/res/values-es/strings.xml        |   4 +-
+ app/src/main/res/values-fa/strings.xml        |   2 +-
+ app/src/main/res/values-fil/strings.xml       |   4 +-
+ app/src/main/res/values-fr/strings.xml        |   4 +-
+ app/src/main/res/values-iw/strings.xml        |   2 +-
+ app/src/main/res/values-nl/strings.xml        |   4 +-
+ app/src/main/res/values-pl/strings.xml        |   4 +-
+ app/src/main/res/values-pt-rBR/strings.xml    |   4 +-
+ app/src/main/res/values-ru/strings.xml        |   4 +-
+ app/src/main/res/values-tr/strings.xml        |   4 +-
+ app/src/main/res/values-uk/strings.xml        |   4 +-
+ app/src/main/res/values-zh-rCN/strings.xml    |   6 +-
+ app/src/main/res/values/strings.xml           |   6 +-
+ 40 files changed, 985 insertions(+), 992 deletions(-)
+ create mode 100644 app/src/main/java/com/atharok/btremote/ui/views/mouse/TrackpadGestureRecognizer.kt
+
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 7a7f2b2..fd38da6 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -16,11 +16,11 @@ android {
+     }
+ 
+     defaultConfig {
+-        applicationId = "com.atharok.btremote"
++        applicationId = "io.github.jqssun.btremote"
+         minSdk = 28
+         targetSdk = 36
+-        versionCode = 26
+-        versionName = "1.12.1"
++        versionCode = 8
++        versionName = "1.0.0"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         vectorDrawables {
+@@ -41,7 +41,6 @@ android {
+         debug {
+             isDebuggable = true
+             applicationIdSuffix = ".debug"
+-            versionNameSuffix = "-debug"
+         }
+         release {
+             isDebuggable = false
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 498c507..339b944 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -64,6 +64,7 @@
+         <activity
+             android:name=".presentation.activities.MainActivity"
+             android:exported="true"
++            android:screenOrientation="portrait"
+             android:windowSoftInputMode="adjustResize"
+             android:theme="@style/Theme.BTRemote">
+             <intent-filter>
+diff --git a/app/src/main/java/com/atharok/btremote/common/utils/Constants.kt b/app/src/main/java/com/atharok/btremote/common/utils/Constants.kt
+index 03fdb45..97653d7 100644
+--- a/app/src/main/java/com/atharok/btremote/common/utils/Constants.kt
++++ b/app/src/main/java/com/atharok/btremote/common/utils/Constants.kt
+@@ -7,8 +7,8 @@ import com.atharok.btremote.domain.entities.settings.ThemeEntity
+ const val NOTIFICATION_ID = 1
+ const val NOTIFICATION_CHANNEL_ID = "notificationChannelId"
+ 
+-const val SOURCE_CODE_LINK = "https://gitlab.com/Atharok/BtRemote"
+-const val WEB_SITE_LINK = "https://atharok.gitlab.io/site/projects/bt-remote/"
++const val SOURCE_CODE_LINK = "https://github.com/jqssun/android-bt-remote"
++const val WEB_SITE_LINK = "https://github.com/jqssun/android-bt-remote"
+ 
+ const val DATA_STORE_PREFERENCES_SETTINGS_NAME = "dataStoreSettings"
+ 
+@@ -26,6 +26,7 @@ const val DEFAULT_SHOULD_INVERT_MOUSE_SCROLLING_DIRECTION: Boolean = false
+ const val DEFAULT_USE_GYROSCOPE: Boolean = false
+ const val TAP_DURATION_MAX: Long = 200L
+ const val TAP_DRIFT_MAX_PX: Float = 5f
++const val LONG_PRESS_TO_DRAG_MS: Long = 300L
+ 
+ // ---- Keyboard ----
+ val DEFAULT_KEYBOARD_LANGUAGE: KeyboardLanguage = KeyboardLanguage.ENGLISH_US
+diff --git a/app/src/main/java/com/atharok/btremote/data/bluetooth/BluetoothHidCore.kt b/app/src/main/java/com/atharok/btremote/data/bluetooth/BluetoothHidCore.kt
+index 2e2ec96..ced3a4b 100644
+--- a/app/src/main/java/com/atharok/btremote/data/bluetooth/BluetoothHidCore.kt
++++ b/app/src/main/java/com/atharok/btremote/data/bluetooth/BluetoothHidCore.kt
+@@ -10,10 +10,13 @@ import android.content.Context
+ import androidx.annotation.RequiresPermission
+ import com.atharok.btremote.common.utils.DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS
+ import com.atharok.btremote.common.utils.KEYBOARD_REPORT_ID
++import com.atharok.btremote.common.utils.MOUSE_REPORT_ID
+ import com.atharok.btremote.common.utils.REMOTE_INPUT_NONE
++import com.atharok.btremote.common.utils.REMOTE_REPORT_ID
+ import com.atharok.btremote.common.utils.checkBluetoothConnectPermission
+ import com.atharok.btremote.common.utils.isMacAddress
+ import com.atharok.btremote.domain.entities.DeviceHidConnectionState
++import com.atharok.btremote.domain.entities.remoteInput.MouseAction
+ import com.atharok.btremote.domain.entities.remoteInput.RemoteButtonProperties
+ import com.atharok.btremote.domain.entities.remoteInput.keyboard.virtualKeyboard.VirtualKeyboardLayout
+ import kotlinx.coroutines.delay
+@@ -44,6 +47,8 @@ class BluetoothHidCore(
+     }
+ 
+     fun stopBluetoothHidProfile() {
++        // Never leave a pressed key/button on the host when tearing down HID.
++        releaseAllPressedInputs()
+         bluetoothHidDevice?.let { hidDevice ->
+             if (checkBluetoothConnectPermission(context)) {
+                 disconnectDevice(hidDevice)
+@@ -88,6 +93,9 @@ class BluetoothHidCore(
+ 
+         override fun onConnectionStateChanged(device: BluetoothDevice?, state: Int) {
+             super.onConnectionStateChanged(device, state)
++            if (state == BluetoothProfile.STATE_DISCONNECTED) {
++                releaseAllPressedInputs()
++            }
+             if (checkBluetoothConnectPermission(context)) {
+                 _deviceHidConnectionState.value = DeviceHidConnectionState(state, device?.name ?: "")
+             }
+@@ -110,6 +118,7 @@ class BluetoothHidCore(
+     fun disconnectDevice(): Boolean {
+         if (checkBluetoothConnectPermission(context)) {
+             bluetoothHidDevice?.let {
++                releaseAllPressedInputs()
+                 return disconnectDevice(it)
+             }
+         }
+@@ -171,6 +180,13 @@ class BluetoothHidCore(
+         return success
+     }
+ 
++    /** Releases all buttons/keys that could still be down on the host. */
++    private fun releaseAllPressedInputs() {
++        sendReport(MOUSE_REPORT_ID, byteArrayOf(MouseAction.NONE.byte, 0, 0, 0))
++        sendReport(KEYBOARD_REPORT_ID, REMOTE_INPUT_NONE)
++        sendReport(REMOTE_REPORT_ID, REMOTE_INPUT_NONE)
++    }
++
+     suspend fun sendTextReport(
+         text: String,
+         virtualKeyboardLayout: VirtualKeyboardLayout,
+@@ -181,17 +197,22 @@ class BluetoothHidCore(
+             bluetoothHidDevice?.let { hidDevice ->
+                 if (checkBluetoothConnectPermission(context)) {
+                     success = true
+-                    text.forEach {
+-                        if(!sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, virtualKeyboardLayout.getKeyboardKey(it))) {
+-                            success = false
++                    try {
++                        text.forEach {
++                            if(!sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, virtualKeyboardLayout.getKeyboardKey(it))) {
++                                success = false
++                            }
++                            delay(DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS)
++                            sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, REMOTE_INPUT_NONE)
++                            delay(DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS)
+                         }
+-                        delay(DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS)
+-                        sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, REMOTE_INPUT_NONE)
+-                        delay(DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS)
+-                    }
+-                    if(shouldSendEnter) {
+-                        sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, RemoteButtonProperties.KeyboardEnterButton.input)
+-                        delay(DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS)
++                        if(shouldSendEnter) {
++                            sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, RemoteButtonProperties.KeyboardEnterButton.input)
++                            delay(DELAY_BETWEEN_KEY_PRESSES_IN_MILLIS)
++                            sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, REMOTE_INPUT_NONE)
++                        }
++                    } finally {
++                        // Cancellation must not leave the last typed key pressed.
+                         sendAndroidReport(hidDevice, device, KEYBOARD_REPORT_ID, REMOTE_INPUT_NONE)
+                     }
+                 }
+diff --git a/app/src/main/java/com/atharok/btremote/data/dataStore/SettingsDataStore.kt b/app/src/main/java/com/atharok/btremote/data/dataStore/SettingsDataStore.kt
+index 4d85108..3bdadec 100644
+--- a/app/src/main/java/com/atharok/btremote/data/dataStore/SettingsDataStore.kt
++++ b/app/src/main/java/com/atharok/btremote/data/dataStore/SettingsDataStore.kt
+@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
+ import androidx.datastore.preferences.core.edit
+ import androidx.datastore.preferences.core.emptyPreferences
+ import androidx.datastore.preferences.core.floatPreferencesKey
++import androidx.datastore.preferences.core.intPreferencesKey
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import com.atharok.btremote.common.extensions.dataStore
+ import com.atharok.btremote.common.utils.DEFAULT_KEYBOARD_LANGUAGE
+@@ -28,6 +29,9 @@ import com.atharok.btremote.domain.entities.RemoteNavigationEntity
+ import com.atharok.btremote.domain.entities.remoteInput.PhysicalVolumeButtonAction
+ import com.atharok.btremote.domain.entities.remoteInput.keyboard.KeyboardLanguage
+ import com.atharok.btremote.domain.entities.settings.AppearanceSettings
++import com.atharok.btremote.domain.entities.settings.DEFAULT_TAP_AND_DRAG_INTERVAL_MS
++import com.atharok.btremote.domain.entities.settings.MAX_TAP_AND_DRAG_INTERVAL_MS
++import com.atharok.btremote.domain.entities.settings.MIN_TAP_AND_DRAG_INTERVAL_MS
+ import com.atharok.btremote.domain.entities.settings.RemoteSettings
+ import com.atharok.btremote.domain.entities.settings.ThemeEntity
+ import kotlinx.coroutines.flow.Flow
+@@ -47,6 +51,7 @@ class SettingsDataStore(private val context: Context) {
+         private const val MOUSE_SPEED_KEY = "mouse_speed_key"
+         private const val MOUSE_SCROLL_SPEED_KEY = "mouse_scroll_speed_key"
+         private const val INVERT_MOUSE_SCROLLING_DIRECTION_KEY = "invert_mouse_scrolling_direction_key"
++        private const val TAP_AND_DRAG_INTERVAL_KEY = "tap_and_drag_interval_key"
+         private const val USE_GYROSCOPE_KEY = "use_gyroscope_key"
+         private const val KEYBOARD_LANGUAGE = "keyboard_language"
+         private const val MUST_CLEAR_INPUT_FIELD_KEY = "must_clear_input_field_key"
+@@ -72,6 +77,7 @@ class SettingsDataStore(private val context: Context) {
+     private val mouseSpeedKey = floatPreferencesKey(MOUSE_SPEED_KEY)
+     private val mouseScrollSpeedKey = floatPreferencesKey(MOUSE_SCROLL_SPEED_KEY)
+     private val invertMouseScrollingDirectionKey = booleanPreferencesKey(INVERT_MOUSE_SCROLLING_DIRECTION_KEY)
++    private val tapAndDragIntervalKey = intPreferencesKey(TAP_AND_DRAG_INTERVAL_KEY)
+     private val useGyroscopeKey = booleanPreferencesKey(USE_GYROSCOPE_KEY)
+     private val keyboardLanguageKey = stringPreferencesKey(KEYBOARD_LANGUAGE)
+     private val mustClearInputFieldKey = booleanPreferencesKey(MUST_CLEAR_INPUT_FIELD_KEY)
+@@ -149,6 +155,13 @@ class SettingsDataStore(private val context: Context) {
+                 mouseScrollSpeed = preferences[mouseScrollSpeedKey] ?: DEFAULT_MOUSE_SCROLL_SPEED,
+                 shouldInvertMouseScrollingDirection = preferences[invertMouseScrollingDirectionKey] ?: DEFAULT_SHOULD_INVERT_MOUSE_SCROLLING_DIRECTION,
+                 useGyroscope = preferences[useGyroscopeKey] ?: DEFAULT_USE_GYROSCOPE,
++                // Corrupted or out-of-range values fall back to the libinput default.
++                tapAndDragIntervalMs = try {
++                    (preferences[tapAndDragIntervalKey] ?: DEFAULT_TAP_AND_DRAG_INTERVAL_MS)
++                        .coerceIn(MIN_TAP_AND_DRAG_INTERVAL_MS, MAX_TAP_AND_DRAG_INTERVAL_MS)
++                } catch (_: Exception) {
++                    DEFAULT_TAP_AND_DRAG_INTERVAL_MS
++                },
+ 
+                 // ---- Keyboard ----
+                 keyboardLanguage = try {
+@@ -202,6 +215,13 @@ class SettingsDataStore(private val context: Context) {
+         }
+     }
+ 
++    suspend fun saveTapAndDragIntervalMs(intervalMs: Int) {
++        val safeValue = intervalMs.coerceIn(MIN_TAP_AND_DRAG_INTERVAL_MS, MAX_TAP_AND_DRAG_INTERVAL_MS)
++        context.dataStore.edit {
++            it[tapAndDragIntervalKey] = safeValue
++        }
++    }
++
+     suspend fun saveUseGyroscope(useGyroscope: Boolean) {
+         context.dataStore.edit {
+             it[useGyroscopeKey] = useGyroscope
+diff --git a/app/src/main/java/com/atharok/btremote/data/repositories/DataStoreRepositoryImpl.kt b/app/src/main/java/com/atharok/btremote/data/repositories/DataStoreRepositoryImpl.kt
+index 2e0e064..251b3d9 100644
+--- a/app/src/main/java/com/atharok/btremote/data/repositories/DataStoreRepositoryImpl.kt
++++ b/app/src/main/java/com/atharok/btremote/data/repositories/DataStoreRepositoryImpl.kt
+@@ -48,6 +48,10 @@ class DataStoreRepositoryImpl(
+         settingsDataStore.saveMouseScrollSpeed(scrollSpeed)
+     }
+ 
++    override suspend fun saveTapAndDragIntervalMs(intervalMs: Int) {
++        settingsDataStore.saveTapAndDragIntervalMs(intervalMs)
++    }
++
+     override suspend fun saveInvertMouseScrollingDirection(invertScrollingDirection: Boolean) {
+         settingsDataStore.saveInvertMouseScrollingDirection(invertScrollingDirection)
+     }
+diff --git a/app/src/main/java/com/atharok/btremote/domain/entities/settings/RemoteSettings.kt b/app/src/main/java/com/atharok/btremote/domain/entities/settings/RemoteSettings.kt
+index 9bffd2c..35d0923 100644
+--- a/app/src/main/java/com/atharok/btremote/domain/entities/settings/RemoteSettings.kt
++++ b/app/src/main/java/com/atharok/btremote/domain/entities/settings/RemoteSettings.kt
+@@ -16,12 +16,19 @@ import com.atharok.btremote.domain.entities.RemoteNavigationEntity
+ import com.atharok.btremote.domain.entities.remoteInput.PhysicalVolumeButtonAction
+ import com.atharok.btremote.domain.entities.remoteInput.keyboard.KeyboardLanguage
+ 
++/** libinput tap-and-drag: 160ms base + 20ms per finger (one finger) = 180ms. */
++const val DEFAULT_TAP_AND_DRAG_INTERVAL_MS: Int = 180
++const val MIN_TAP_AND_DRAG_INTERVAL_MS: Int = 100
++const val MAX_TAP_AND_DRAG_INTERVAL_MS: Int = 400
++const val TAP_AND_DRAG_INTERVAL_STEP_MS: Int = 20
++
+ data class RemoteSettings(
+     // ---- Mouse ----
+     val mouseSpeed: Float = DEFAULT_MOUSE_SPEED,
+     val mouseScrollSpeed: Float = DEFAULT_MOUSE_SCROLL_SPEED,
+     val shouldInvertMouseScrollingDirection: Boolean = DEFAULT_SHOULD_INVERT_MOUSE_SCROLLING_DIRECTION,
+     val useGyroscope: Boolean = DEFAULT_USE_GYROSCOPE,
++    val tapAndDragIntervalMs: Int = DEFAULT_TAP_AND_DRAG_INTERVAL_MS,
+ 
+     // ---- Keyboard ----
+     val keyboardLanguage: KeyboardLanguage = DEFAULT_KEYBOARD_LANGUAGE,
+diff --git a/app/src/main/java/com/atharok/btremote/domain/repositories/DataStoreRepository.kt b/app/src/main/java/com/atharok/btremote/domain/repositories/DataStoreRepository.kt
+index d7f4cf6..869156a 100644
+--- a/app/src/main/java/com/atharok/btremote/domain/repositories/DataStoreRepository.kt
++++ b/app/src/main/java/com/atharok/btremote/domain/repositories/DataStoreRepository.kt
+@@ -32,6 +32,8 @@ interface DataStoreRepository {
+ 
+     suspend fun saveInvertMouseScrollingDirection(invertScrollingDirection: Boolean)
+ 
++    suspend fun saveTapAndDragIntervalMs(intervalMs: Int)
++
+     suspend fun saveUseGyroscope(useGyroscope: Boolean)
+ 
+     suspend fun saveKeyboardLanguage(language: KeyboardLanguage)
+diff --git a/app/src/main/java/com/atharok/btremote/domain/usecases/SettingsUseCase.kt b/app/src/main/java/com/atharok/btremote/domain/usecases/SettingsUseCase.kt
+index be5013a..172e21c 100644
+--- a/app/src/main/java/com/atharok/btremote/domain/usecases/SettingsUseCase.kt
++++ b/app/src/main/java/com/atharok/btremote/domain/usecases/SettingsUseCase.kt
+@@ -49,6 +49,10 @@ class SettingsUseCase(private val dataStoreRepository: DataStoreRepository) {
+         dataStoreRepository.saveInvertMouseScrollingDirection(invertScrollingDirection)
+     }
+ 
++    suspend fun saveTapAndDragIntervalMs(intervalMs: Int) {
++        dataStoreRepository.saveTapAndDragIntervalMs(intervalMs)
++    }
++
+     suspend fun saveUseGyroscope(useGyroscope: Boolean) {
+         dataStoreRepository.saveUseGyroscope(useGyroscope)
+     }
+diff --git a/app/src/main/java/com/atharok/btremote/presentation/viewmodel/RemoteViewModel.kt b/app/src/main/java/com/atharok/btremote/presentation/viewmodel/RemoteViewModel.kt
+index 538690b..27f13e6 100644
+--- a/app/src/main/java/com/atharok/btremote/presentation/viewmodel/RemoteViewModel.kt
++++ b/app/src/main/java/com/atharok/btremote/presentation/viewmodel/RemoteViewModel.kt
+@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
+ import androidx.lifecycle.viewModelScope
+ import com.atharok.btremote.common.utils.KEYBOARD_REPORT_ID
+ import com.atharok.btremote.common.utils.MOUSE_REPORT_ID
++import com.atharok.btremote.common.utils.REMOTE_INPUT_NONE
+ import com.atharok.btremote.common.utils.REMOTE_REPORT_ID
+ import com.atharok.btremote.domain.entities.remoteInput.MouseAction
+ import com.atharok.btremote.domain.entities.remoteInput.keyboard.virtualKeyboard.VirtualKeyboardLayout
+@@ -27,6 +28,21 @@ class RemoteViewModel(
+ 
+     fun disconnectDevice(): Boolean = useCase.disconnectDevice()
+ 
++    /**
++     * Sends explicit release reports for every input type. Called when the
++     * touchpad UI is disposed, on lifecycle stop/destroy and before disconnect.
++     */
++    fun releaseAllInputs() {
++        sendMouseReport(MouseAction.NONE, 0f, 0f, 0f)
++        sendReport(KEYBOARD_REPORT_ID, REMOTE_INPUT_NONE)
++        sendReport(REMOTE_REPORT_ID, REMOTE_INPUT_NONE)
++    }
++
++    override fun onCleared() {
++        releaseAllInputs()
++        super.onCleared()
++    }
++
+     // ---- Send ----
+ 
+     fun sendReport(id: Int, bytes: ByteArray): Boolean {
+diff --git a/app/src/main/java/com/atharok/btremote/presentation/viewmodel/SettingsViewModel.kt b/app/src/main/java/com/atharok/btremote/presentation/viewmodel/SettingsViewModel.kt
+index ae60a71..4622f50 100644
+--- a/app/src/main/java/com/atharok/btremote/presentation/viewmodel/SettingsViewModel.kt
++++ b/app/src/main/java/com/atharok/btremote/presentation/viewmodel/SettingsViewModel.kt
+@@ -52,6 +52,10 @@ class SettingsViewModel(
+         useCase.saveInvertMouseScrollingDirection(invertScrollingDirection)
+     }
+ 
++    fun saveTapAndDragIntervalMs(intervalMs: Int) = viewModelScope.launch {
++        useCase.saveTapAndDragIntervalMs(intervalMs)
++    }
++
+     fun saveUseGyroscope(useGyroscope: Boolean) = viewModelScope.launch {
+         useCase.saveUseGyroscope(useGyroscope)
+     }
+diff --git a/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt b/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt
+index b1cd4e6..3221856 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/screens/RemoteScreen.kt
+@@ -1,628 +1,107 @@
+ package com.atharok.btremote.ui.screens
+ 
+ import android.bluetooth.BluetoothHidDevice
+-import android.content.Context
+-import android.content.res.Configuration
+ import androidx.activity.compose.BackHandler
+-import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.RowScope
+-import androidx.compose.foundation.layout.aspectRatio
+ import androidx.compose.foundation.layout.fillMaxSize
+-import androidx.compose.foundation.layout.fillMaxWidth
+-import androidx.compose.foundation.layout.heightIn
+-import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.layout.widthIn
+-import androidx.compose.material3.ExperimentalMaterial3Api
+-import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.saveable.rememberSaveable
+-import androidx.compose.runtime.setValue
+-import androidx.compose.ui.Alignment
++import androidx.compose.runtime.key
++import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.geometry.Size
+-import androidx.compose.ui.layout.onGloballyPositioned
+-import androidx.compose.ui.platform.LocalConfiguration
+-import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.platform.LocalDensity
+-import androidx.compose.ui.res.dimensionResource
+-import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.toSize
++import androidx.compose.ui.graphics.Color
++import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+-import com.atharok.btremote.R
+-import com.atharok.btremote.common.utils.AppIcons
+-import com.atharok.btremote.common.utils.getKeyboardLayout
++import com.atharok.btremote.common.utils.REMOTE_INPUT_NONE
+ import com.atharok.btremote.domain.entities.DeviceHidConnectionState
+-import com.atharok.btremote.domain.entities.RemoteNavigationEntity
+-import com.atharok.btremote.domain.entities.remoteInput.MouseAction
+-import com.atharok.btremote.domain.entities.remoteInput.PhysicalVolumeButtonAction
+-import com.atharok.btremote.domain.entities.remoteInput.keyboard.KeyboardLanguage
+-import com.atharok.btremote.domain.entities.remoteInput.keyboard.virtualKeyboard.VirtualKeyboardLayout
++import com.atharok.btremote.domain.entities.remoteInput.keyboard.KeyboardKey
+ import com.atharok.btremote.domain.entities.settings.RemoteSettings
+-import com.atharok.btremote.presentation.services.BluetoothHidService
+ import com.atharok.btremote.presentation.viewmodel.RemoteViewModel
+-import com.atharok.btremote.ui.components.AppScaffold
+-import com.atharok.btremote.ui.components.BasicDropdownMenuItem
+-import com.atharok.btremote.ui.components.BasicIconButton
+-import com.atharok.btremote.ui.components.FadeAnimatedContent
+-import com.atharok.btremote.ui.components.LoadingDialog
+-import com.atharok.btremote.ui.components.MoreOverflowMenu
+-import com.atharok.btremote.ui.components.PhysicalVolumeButtonsHandler
+-import com.atharok.btremote.ui.theme.surfaceElevationMedium
+-import com.atharok.btremote.ui.views.RemoteScreenHelpModalBottomSheet
+-import com.atharok.btremote.ui.views.keyboard.AdvancedKeyboard
+-import com.atharok.btremote.ui.views.keyboard.AdvancedKeyboardModalBottomSheet
+-import com.atharok.btremote.ui.views.keyboard.VirtualKeyboardModalBottomSheet
+-import com.atharok.btremote.ui.views.mouse.MousePadLayout
+-import com.atharok.btremote.ui.views.remote.MinimalistRemoteView
+-import com.atharok.btremote.ui.views.remote.MoreButtonsDialog
+-import com.atharok.btremote.ui.views.remote.RemoteView
+-import com.atharok.btremote.ui.views.remote.TVChannelDialog
+-import com.atharok.btremote.ui.views.remoteNavigation.RemoteDirectionalPadNavigation
+-import com.atharok.btremote.ui.views.remoteNavigation.RemoteSwipeNavigation
++import com.atharok.btremote.ui.components.OnLifecycleEvent
++import com.atharok.btremote.ui.views.mouse.FullscreenMousePadLayout
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
+ import org.koin.androidx.compose.koinViewModel
+ 
+-private enum class NavigationToggle {
+-    DIRECTION,
+-    MOUSE
+-}
+-
++/**
++ * Minimalist full screen Bluetooth HID trackpad.
++ *
++ * The trackpad occupies the whole available area; only a slim bottom icon bar
++ * is kept for the original mouse buttons and the disconnect entry point.
++ * HID registration, reports and the mouse send path are untouched here.
++ */
+ @Composable
+ fun RemoteScreen(
+     bluetoothDeviceHidConnectionState: DeviceHidConnectionState,
+     closeApp: () -> Unit,
+     navigateToSettings: () -> Unit,
+     modifier: Modifier = Modifier,
+-    remoteViewModel: RemoteViewModel = koinViewModel(),
+-    context: Context = LocalContext.current
++    remoteViewModel: RemoteViewModel = koinViewModel()
+ ) {
+-    val configuration = LocalConfiguration.current
+-
+-    val remoteSettings by remoteViewModel
+-        .remoteSettingsFlow.collectAsStateWithLifecycle(RemoteSettings())
+-
+-    // Remote
+-    var navigationToggle by rememberSaveable(remoteSettings.useMouseNavigationByDefault) { mutableStateOf(if(remoteSettings.useMouseNavigationByDefault) NavigationToggle.MOUSE else NavigationToggle.DIRECTION) }
+-
+-    // Keyboard
+-    var isKeyboardVisible: Boolean by rememberSaveable { mutableStateOf(false) }
+-
+-    // More Buttons
+-    var isMoreButtonsVisible: Boolean by rememberSaveable { mutableStateOf(false) }
+-
+-    // Help
+-    var isHelpBottomSheetVisible: Boolean by remember { mutableStateOf(false) }
++    val remoteSettings by remoteViewModel.remoteSettingsFlow
++        .collectAsStateWithLifecycle(RemoteSettings())
++    val isConnected = bluetoothDeviceHidConnectionState.state == BluetoothHidDevice.STATE_CONNECTED
++    val scope = rememberCoroutineScope()
+ 
+     BackHandler(enabled = true, onBack = closeApp)
+ 
+-    PhysicalVolumeButtonsHandler(
+-        upAction = remoteSettings.physicalVolumeUpButtonAction,
+-        downAction = remoteSettings.physicalVolumeDownButtonAction,
+-        remoteViewModel = remoteViewModel
+-    )
+-
+-    StatelessRemoteScreen(
+-        deviceName = bluetoothDeviceHidConnectionState.deviceName,
+-        isLandscapeMode = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+-        topBarActions = {
+-            TopBarActions(
+-                navigateToSettings = navigateToSettings,
+-                disconnectDevice = {
+-                    remoteViewModel.disconnectDevice()
+-                },
+-                navigationToggle = navigationToggle,
+-                onNavigationToggleChanged = { navigationToggle = it },
+-                useAdvancedKeyboardIntegrated = remoteSettings.useAdvancedKeyboard && remoteSettings.useAdvancedKeyboardIntegrated,
+-                isKeyboardVisible = isKeyboardVisible,
+-                onKeyboardVisibleChanged = { isKeyboardVisible = it },
+-                isMoreButtonsVisible = isMoreButtonsVisible,
+-                onMoreButtonsVisibleChanged = { isMoreButtonsVisible = it },
+-                isHelpBottomSheetVisible = isHelpBottomSheetVisible,
+-                onHelpBottomSheetVisibleChanged = { isHelpBottomSheetVisible = it }
+-            )
+-        },
+-        remoteLayout = {
+-            RemoteLayout(
+-                useMinimalistRemote = remoteSettings.useMinimalistRemote,
+-                isAdvancedKeyboardVisible = remoteSettings.useAdvancedKeyboard && remoteSettings.useAdvancedKeyboardIntegrated && isKeyboardVisible,
+-                onMoreButtonsVisibleChanged = { isMoreButtonsVisible = !isMoreButtonsVisible },
+-                keyboardLanguage = remoteSettings.keyboardLanguage,
+-                sendRemoteKeyReport = remoteViewModel.sendRemoteReport,
+-                sendKeyboardKeyReport = remoteViewModel.sendKeyboardReport
+-            )
+-        },
+-        navigationLayout = {
+-            NavigationLayout(
+-                remoteSettings = remoteSettings,
+-                sendRemoteKeyReport = remoteViewModel.sendRemoteReport,
+-                sendKeyboardKeyReport = remoteViewModel.sendKeyboardReport,
+-                sendMouseKeyReport = remoteViewModel.sendMouseReport,
+-                navigationToggle = navigationToggle,
+-            )
+-        },
+-        overlayView = {
+-            // Dialog / ModalBottomSheet
+-            when {
+-                bluetoothDeviceHidConnectionState.state == BluetoothHidDevice.STATE_DISCONNECTING -> {
+-                    LoadingDialog(
+-                        title = stringResource(id = R.string.connection),
+-                        message = stringResource(id = R.string.bluetooth_device_disconnecting_message, bluetoothDeviceHidConnectionState.deviceName),
+-                        buttonText = stringResource(id = R.string.disconnect),
+-                        onButtonClick = {
+-                            remoteViewModel.disconnectDevice()
+-                            BluetoothHidService.stop(context) // force disconnection
+-                        }
+-                    )
+-                }
+-                isHelpBottomSheetVisible -> {
+-                    RemoteScreenHelpModalBottomSheet(
+-                        onDismissRequest = { isHelpBottomSheetVisible = false },
+-                        modifier = modifier
+-                    )
+-                }
+-                isKeyboardVisible && (!remoteSettings.useAdvancedKeyboard || !remoteSettings.useAdvancedKeyboardIntegrated) -> {
+-                    KeyboardModalBottomSheet(
+-                        useAdvancedKeyboard = remoteSettings.useAdvancedKeyboard,
+-                        keyboardLanguage = remoteSettings.keyboardLanguage,
+-                        mustClearInputField = remoteSettings.mustClearInputField,
+-                        sendKeyboardKeyReport = remoteViewModel.sendKeyboardReport,
+-                        sendTextReport = remoteViewModel.sendTextReport,
+-                        onShowKeyboardChanged = { isKeyboardVisible = it }
+-                    )
+-                }
+-                isMoreButtonsVisible -> {
+-                    MoreButtonsDialog(
+-                        sendRemoteKeyReport = remoteViewModel.sendRemoteReport,
+-                        sendKeyboardKeyReport = remoteViewModel.sendKeyboardReport,
+-                        onDismissRequest = { isMoreButtonsVisible = false }
+-                    )
+-                }
+-            }
+-        },
+-        modifier = modifier
+-    )
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun StatelessRemoteScreen(
+-    deviceName: String,
+-    isLandscapeMode: Boolean,
+-    topBarActions: @Composable (RowScope.() -> Unit),
+-    remoteLayout: @Composable () -> Unit,
+-    navigationLayout: @Composable () -> Unit,
+-    overlayView: @Composable () -> Unit,
+-    modifier: Modifier = Modifier
+-) {
+-    AppScaffold(
+-        title = deviceName,
+-        modifier = modifier,
+-        scrollBehavior = null,
+-        topBarActions = topBarActions
+-    ) { innerPadding ->
+-
+-        if(isLandscapeMode) {
+-            RemoteLandscapeView(
+-                remoteLayout = remoteLayout,
+-                navigationLayout = navigationLayout,
+-                modifier = Modifier
+-                    .fillMaxSize()
+-                    .padding(innerPadding)
+-            )
+-        } else {
+-            RemotePortraitView(
+-                remoteLayout = remoteLayout,
+-                navigationLayout = navigationLayout,
+-                modifier = Modifier
+-                    .fillMaxSize()
+-                    .padding(innerPadding)
+-            )
+-        }
+-
+-        // Dialog / ModalBottomSheet
+-        overlayView()
++    // Release every possibly pressed button when leaving the trackpad screen.
++    DisposableEffect(Unit) {
++        onDispose { remoteViewModel.releaseAllInputs() }
+     }
+-}
+-
+-@Composable
+-private fun RemoteLandscapeView(
+-    remoteLayout: @Composable () -> Unit,
+-    navigationLayout: @Composable () -> Unit,
+-    modifier: Modifier = Modifier
+-) {
+-    var rowSize by remember { mutableStateOf(Size.Zero) }
+-
+-    Row(
+-        modifier = modifier.onGloballyPositioned { layoutCoordinates ->
+-            rowSize = layoutCoordinates.size.toSize() },
+-        horizontalArrangement = Arrangement.SpaceBetween
+-    ) {
+-        Box(
+-            modifier = Modifier
+-                .widthIn(max = with(LocalDensity.current) { (0.5f * rowSize.width).toDp() })
+-                .align(Alignment.CenterVertically)
+-                .padding(
+-                    start = dimensionResource(id = R.dimen.padding_large),
+-                    top = dimensionResource(id = R.dimen.padding_large),
+-                    bottom = dimensionResource(id = R.dimen.padding_large)
+-                ),
+-        ) {
+-            navigationLayout()
+-        }
+-
+-        Box(
+-            modifier = Modifier.align(Alignment.CenterVertically),
+-            contentAlignment = Alignment.Center
+-        ) {
+-            remoteLayout()
++    OnLifecycleEvent { _, event ->
++        if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
++            remoteViewModel.releaseAllInputs()
+         }
+     }
+-}
+-
+-@Composable
+-private fun RemotePortraitView(
+-    remoteLayout: @Composable () -> Unit,
+-    navigationLayout: @Composable () -> Unit,
+-    modifier: Modifier = Modifier
+-) {
+-    Column(
+-        modifier = modifier,
+-        verticalArrangement = Arrangement.SpaceBetween
+-    ) {
+-        Box(
+-            modifier = Modifier
+-                .heightIn(
+-                    max = with(LocalConfiguration.current) {
+-                        if (screenHeightDp >= screenWidthDp * 1.9f) // Si la hauteur de l'appareil est suffisamment haute par rapport à sa largeur (ratio ~ 1/2)
+-                            screenWidthDp.dp // On peut se permettre de prendre pour hauteur la largeur de l'écran
+-                        else // Sinon
+-                            (screenHeightDp * 0.50).dp // On prend 50% de la hauteur de l'écran
+-                    }
+-                )
+-                .align(Alignment.CenterHorizontally),
+-        ) {
+-            remoteLayout()
+-        }
+-
+-        Box(
+-            modifier = Modifier
+-                .align(Alignment.CenterHorizontally)
+-                .padding(
+-                    start = dimensionResource(id = R.dimen.padding_large),
+-                    end = dimensionResource(id = R.dimen.padding_large),
+-                    bottom = dimensionResource(id = R.dimen.padding_large)
+-                ),
+-            contentAlignment = Alignment.Center
+-        ) {
+-            navigationLayout()
+-        }
++    LaunchedEffect(isConnected) {
++        if (!isConnected) remoteViewModel.releaseAllInputs()
+     }
+-}
+ 
+-@Composable
+-private fun RemoteLayout(
+-    useMinimalistRemote: Boolean,
+-    isAdvancedKeyboardVisible: Boolean,
+-    onMoreButtonsVisibleChanged: () -> Unit,
+-    keyboardLanguage: KeyboardLanguage,
+-    sendRemoteKeyReport: (ByteArray) -> Unit,
+-    sendKeyboardKeyReport: (ByteArray) -> Unit
+-) {
+-    FadeAnimatedContent(targetState = isAdvancedKeyboardVisible) {
+-        if (it) {
+-            AdvancedKeyboard(
+-                keyboardLanguage = keyboardLanguage,
+-                sendKeyboardKeyReport = sendKeyboardKeyReport,
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .padding(dimensionResource(R.dimen.padding_large)),
+-                keyElevation = surfaceElevationMedium()
+-            )
++    // Business mapping only: reuse the existing keyboard input interface.
++    // The existing 2-byte HID keyboard report is modifier mask + key code.
++    val onDesktopSwitch: (Int) -> Unit = { direction ->
++        val modifiers = (
++            KeyboardKey.KEY_CTRL_LEFT.byte.toInt() or KeyboardKey.KEY_META_LEFT.byte.toInt()
++            ).toByte()
++        val key = if (direction > 0) {
++            KeyboardKey.KEY_RIGHT_ARROW.byte
+         } else {
+-            RemoteButtonsLayouts(
+-                useMinimalistRemote = useMinimalistRemote,
+-                onMoreButtonsVisibleChanged = onMoreButtonsVisibleChanged,
+-                sendRemoteKeyReport = sendRemoteKeyReport,
+-                sendKeyboardKeyReport = sendKeyboardKeyReport
+-            )
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun RemoteButtonsLayouts(
+-    useMinimalistRemote: Boolean,
+-    onMoreButtonsVisibleChanged: () -> Unit,
+-    sendRemoteKeyReport: (ByteArray) -> Unit,
+-    sendKeyboardKeyReport: (ByteArray) -> Unit
+-) {
+-    if (useMinimalistRemote) {
+-        var isTVChannelButtonsVisible: Boolean by remember { mutableStateOf(false) }
+-
+-        MinimalistRemoteView(
+-            sendRemoteKeyReport = sendRemoteKeyReport,
+-            onTVChannelButtonsChanged = {
+-                isTVChannelButtonsVisible = !isTVChannelButtonsVisible
+-            },
+-            onMoreButtonsVisibleChanged = onMoreButtonsVisibleChanged,
+-            modifier = Modifier.padding(dimensionResource(id = R.dimen.padding_normal))
+-        )
+-
+-        if (isTVChannelButtonsVisible) {
+-            TVChannelDialog(
+-                sendRemoteKeyReport = sendRemoteKeyReport,
+-                sendKeyboardKeyReport = sendKeyboardKeyReport,
+-                onDismissRequest = {
+-                    isTVChannelButtonsVisible = false
+-                }
+-            )
++            KeyboardKey.KEY_LEFT_ARROW.byte
+         }
+-    } else {
+-        RemoteView(
+-            sendRemoteKeyReport = sendRemoteKeyReport,
+-            sendKeyboardKeyReport = sendKeyboardKeyReport,
+-            modifier = Modifier.padding(dimensionResource(id = R.dimen.padding_normal))
+-        )
+-    }
+-}
+-
+-@Composable
+-private fun NavigationLayout(
+-    remoteSettings: RemoteSettings,
+-    sendRemoteKeyReport: (ByteArray) -> Unit,
+-    sendKeyboardKeyReport: (ByteArray) -> Unit,
+-    sendMouseKeyReport: (input: MouseAction, x: Float, y: Float, wheel: Float) -> Unit,
+-    navigationToggle: NavigationToggle
+-) {
+-    FadeAnimatedContent(targetState = navigationToggle) {
+-        when(it) {
+-            NavigationToggle.DIRECTION -> {
+-                RemotePadLayout(
+-                    remoteNavigationMode = remoteSettings.remoteNavigationEntity,
+-                    sendRemoteKeyReport = sendRemoteKeyReport,
+-                    sendKeyboardKeyReport = sendKeyboardKeyReport,
+-                    useEnterForSelection = remoteSettings.useEnterForSelection,
+-                )
+-            }
+-
+-            NavigationToggle.MOUSE -> {
+-                MousePadLayout(
+-                    mouseSpeed = remoteSettings.mouseSpeed,
+-                    scrollSpeed = remoteSettings.mouseScrollSpeed,
+-                    shouldInvertMouseScrollingDirection = remoteSettings.shouldInvertMouseScrollingDirection,
+-                    useGyroscope = remoteSettings.useGyroscope,
+-                    sendMouseInput = sendMouseKeyReport,
+-                    modifier = Modifier
+-                )
+-            }
++        remoteViewModel.sendKeyboardReport(byteArrayOf(modifiers, key))
++        scope.launch {
++            delay(80L)
++            remoteViewModel.sendKeyboardReport(REMOTE_INPUT_NONE)
+         }
+     }
+-}
+-
+-@Composable
+-private fun RemotePadLayout(
+-    remoteNavigationMode: RemoteNavigationEntity,
+-    sendRemoteKeyReport: (ByteArray) -> Unit,
+-    sendKeyboardKeyReport: (ByteArray) -> Unit,
+-    useEnterForSelection: Boolean
+-) {
+-    if(remoteNavigationMode == RemoteNavigationEntity.D_PAD) {
+-        RemoteDirectionalPadNavigation(
+-            sendRemoteKeyReport = sendRemoteKeyReport,
+-            sendKeyboardKeyReport = sendKeyboardKeyReport,
+-            useEnterForSelection = useEnterForSelection,
+-            modifier = Modifier.aspectRatio(1f)
+-        )
+-    } else {
+-        RemoteSwipeNavigation(
+-            sendRemoteKeyReport = sendRemoteKeyReport,
+-            sendKeyboardKeyReport = sendKeyboardKeyReport,
+-            useEnterForSelection = useEnterForSelection,
+-            modifier = Modifier
+-        )
++    val onReleaseShortcut: () -> Unit = {
++        remoteViewModel.sendKeyboardReport(REMOTE_INPUT_NONE)
+     }
+-}
+-
+-@Composable
+-private fun KeyboardModalBottomSheet(
+-    useAdvancedKeyboard: Boolean,
+-    keyboardLanguage: KeyboardLanguage,
+-    mustClearInputField: Boolean,
+-    sendKeyboardKeyReport: (ByteArray) -> Unit,
+-    sendTextReport: (String, VirtualKeyboardLayout, Boolean) -> Unit,
+-    onShowKeyboardChanged: (Boolean) -> Unit,
+-) {
+-    if (useAdvancedKeyboard) {
+-        AdvancedKeyboardModalBottomSheet(
+-            keyboardLanguage = keyboardLanguage,
+-            sendKeyboardKeyReport = sendKeyboardKeyReport,
+-            onShowKeyboardBottomSheetChanged = onShowKeyboardChanged
+-        )
+-    } else {
+-        var virtualKeyboardLayout: VirtualKeyboardLayout by remember {
+-            mutableStateOf(getKeyboardLayout(keyboardLanguage))
+-        }
+-
+-        LaunchedEffect(keyboardLanguage) {
+-            virtualKeyboardLayout = getKeyboardLayout(keyboardLanguage)
+-        }
+-
+-        VirtualKeyboardModalBottomSheet(
+-            mustClearInputField = mustClearInputField,
+-            sendKeyboardKeyReport = sendKeyboardKeyReport,
+-            sendTextReport = { text: String, shouldSendEnter: Boolean ->
+-                sendTextReport(text, virtualKeyboardLayout, shouldSendEnter)
+-            },
+-            onShowKeyboardBottomSheetChanged = onShowKeyboardChanged,
+-            virtualKeyboardLayout = virtualKeyboardLayout
+-        )
+-    }
+-}
+ 
+-@Composable
+-private fun TopBarActions(
+-    navigateToSettings: () -> Unit,
+-    disconnectDevice: () -> Unit,
+-    navigationToggle: NavigationToggle,
+-    onNavigationToggleChanged: (NavigationToggle) -> Unit,
+-    useAdvancedKeyboardIntegrated: Boolean,
+-    isKeyboardVisible: Boolean,
+-    onKeyboardVisibleChanged: (Boolean) -> Unit,
+-    isMoreButtonsVisible: Boolean,
+-    onMoreButtonsVisibleChanged: (Boolean) -> Unit,
+-    isHelpBottomSheetVisible: Boolean,
+-    onHelpBottomSheetVisibleChanged: (Boolean) -> Unit
+-) {
+-    FadeAnimatedContent(targetState = navigationToggle) {
+-        when (it) {
+-            NavigationToggle.MOUSE -> {
+-                BasicIconButton(
+-                    onClick = {
+-                        onNavigationToggleChanged(NavigationToggle.DIRECTION)
+-                    },
+-                    icon = AppIcons.Controller,
+-                    contentDescription = stringResource(id = R.string.direction_arrows),
+-                )
+-            }
+-
+-            NavigationToggle.DIRECTION -> {
+-                BasicIconButton(
+-                    onClick = {
+-                        onNavigationToggleChanged(NavigationToggle.MOUSE)
+-                    },
+-                    icon = AppIcons.Mouse,
+-                    contentDescription = stringResource(id = R.string.mouse),
+-                )
+-            }
+-        }
+-    }
+-
+-    if(useAdvancedKeyboardIntegrated) {
+-        FadeAnimatedContent(targetState = isKeyboardVisible) {
+-            when (it) {
+-                true -> {
+-                    // Remote
+-                    BasicIconButton(
+-                        onClick = { onKeyboardVisibleChanged(false) },
+-                        icon = AppIcons.RemoteControl,
+-                        contentDescription = stringResource(id = R.string.remote)
+-                    )
+-                }
+-
+-                false -> {
+-                    // Keyboard
+-                    BasicIconButton(
+-                        onClick = { onKeyboardVisibleChanged(true) },
+-                        icon = AppIcons.Keyboard,
+-                        contentDescription = stringResource(id = R.string.keyboard)
+-                    )
+-                }
+-            }
++    Box(
++        modifier = modifier
++            .fillMaxSize()
++            .background(Color(0xFF121212))
++    ) {
++        // Remounting on connection change disposes the gesture scope and
++        // guarantees no held button or stale gesture state survives a disconnect.
++        key(isConnected) {
++            FullscreenMousePadLayout(
++                mouseSpeed = remoteSettings.mouseSpeed,
++                scrollSpeed = remoteSettings.mouseScrollSpeed,
++                shouldInvertMouseScrollingDirection = remoteSettings.shouldInvertMouseScrollingDirection,
++                tapAndDragIntervalMs = remoteSettings.tapAndDragIntervalMs.toLong(),
++                sendMouseInput = remoteViewModel.sendMouseReport,
++                onDesktopSwitch = onDesktopSwitch,
++                onReleaseShortcut = onReleaseShortcut,
++                onDisconnect = { remoteViewModel.disconnectDevice() },
++                isConnected = isConnected,
++                modifier = Modifier.fillMaxSize()
++            )
+         }
+-    } else {
+-        // Keyboard
+-        BasicIconButton(
+-            onClick = { onKeyboardVisibleChanged(!isKeyboardVisible) },
+-            icon = AppIcons.Keyboard,
+-            contentDescription = stringResource(id = R.string.keyboard)
+-        )
+-    }
+-
+-    MoreOverflowMenu { closeDropdownMenu: () -> Unit ->
+-
+-        // More Buttons
+-        BasicDropdownMenuItem(
+-            text = stringResource(id = R.string.more_buttons),
+-            icon = AppIcons.MoreHoriz,
+-            onClick = {
+-                closeDropdownMenu()
+-                onMoreButtonsVisibleChanged(!isMoreButtonsVisible)
+-            }
+-        )
+-
+-        // Disconnect
+-        BasicDropdownMenuItem(
+-            text = stringResource(id = R.string.disconnect),
+-            icon = AppIcons.Disconnect,
+-            onClick = {
+-                closeDropdownMenu()
+-                disconnectDevice()
+-            }
+-        )
+-
+-        // Divider
+-        HorizontalDivider(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .padding(dimensionResource(id = R.dimen.padding_medium))
+-        )
+-
+-        // Help
+-        BasicDropdownMenuItem(
+-            text = stringResource(id = R.string.help),
+-            icon = AppIcons.Help,
+-            onClick = {
+-                closeDropdownMenu()
+-                onHelpBottomSheetVisibleChanged(!isHelpBottomSheetVisible)
+-            }
+-        )
+-
+-        // Settings
+-        BasicDropdownMenuItem(
+-            text = stringResource(id = R.string.settings),
+-            icon = AppIcons.Settings,
+-            onClick = {
+-                closeDropdownMenu()
+-                navigateToSettings()
+-            }
+-        )
+-    }
+-}
+-
+-@Composable
+-private fun PhysicalVolumeButtonsHandler(
+-    upAction: PhysicalVolumeButtonAction,
+-    downAction: PhysicalVolumeButtonAction,
+-    remoteViewModel: RemoteViewModel
+-) {
+-    if(upAction != PhysicalVolumeButtonAction.DEFAULT || downAction != PhysicalVolumeButtonAction.DEFAULT) {
+-        PhysicalVolumeButtonsHandler(
+-            onVolumeUpPressed = {
+-                upAction.doPhysicalVolumeAction {
+-                    remoteViewModel.sendReport(it.hidReportId, it.pressedBytes)
+-                }
+-            },
+-            onVolumeUpReleased = {
+-                upAction.doPhysicalVolumeAction {
+-                    remoteViewModel.sendReport(it.hidReportId, it.releasedBytes)
+-                }
+-            },
+-            onVolumeDownPressed = {
+-                downAction.doPhysicalVolumeAction {
+-                    remoteViewModel.sendReport(it.hidReportId, it.pressedBytes)
+-                }
+-            },
+-            onVolumeDownReleased = {
+-                downAction.doPhysicalVolumeAction {
+-                    remoteViewModel.sendReport(it.hidReportId, it.releasedBytes)
+-                }
+-            }
+-        )
+-    }
+-}
+-
+-private fun PhysicalVolumeButtonAction.doPhysicalVolumeAction(
+-    sendReport: (PhysicalVolumeButtonAction) -> Unit
+-): Boolean {
+-    return when (this) {
+-        PhysicalVolumeButtonAction.DEFAULT -> false
+-        else -> { sendReport(this); true }
+     }
+ }
+diff --git a/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt b/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt
+index 0c364ec..84681d7 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt
+@@ -52,7 +52,10 @@ import com.atharok.btremote.domain.entities.RemoteNavigationEntity
+ import com.atharok.btremote.domain.entities.remoteInput.PhysicalVolumeButtonAction
+ import com.atharok.btremote.domain.entities.remoteInput.keyboard.KeyboardLanguage
+ import com.atharok.btremote.domain.entities.settings.AppearanceSettings
++import com.atharok.btremote.domain.entities.settings.MAX_TAP_AND_DRAG_INTERVAL_MS
++import com.atharok.btremote.domain.entities.settings.MIN_TAP_AND_DRAG_INTERVAL_MS
+ import com.atharok.btremote.domain.entities.settings.RemoteSettings
++import com.atharok.btremote.domain.entities.settings.TAP_AND_DRAG_INTERVAL_STEP_MS
+ import com.atharok.btremote.domain.entities.settings.ThemeEntity
+ import com.atharok.btremote.presentation.viewmodel.SettingsViewModel
+ import com.atharok.btremote.ui.components.AppScaffold
+@@ -325,6 +328,18 @@ fun SettingsScreen(
+                     )
+             )
+ 
++            SettingsTapAndDragIntervalSlider(
++                value = remoteSettings.tapAndDragIntervalMs,
++                onValueChange = { settingsViewModel.saveTapAndDragIntervalMs(it) },
++                info = stringResource(id = R.string.tap_and_drag_interval_info),
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .padding(
++                        horizontal = horizontalPadding,
++                        vertical = verticalPadding
++                    )
++            )
++
+             SettingsSwitch(
+                 primaryText = stringResource(id = R.string.use_the_gyroscope_to_control_the_mouse),
+                 secondaryText = null,
+@@ -726,6 +741,40 @@ private fun SettingsSlider(
+     }
+ }
+ 
++/** 100..400ms in 20ms steps, matching the libinput tap-and-drag window. */
++@Composable
++private fun SettingsTapAndDragIntervalSlider(
++    value: Int,
++    onValueChange: (Int) -> Unit,
++    info: String,
++    modifier: Modifier = Modifier
++) {
++    val steps = (MAX_TAP_AND_DRAG_INTERVAL_MS - MIN_TAP_AND_DRAG_INTERVAL_MS) / TAP_AND_DRAG_INTERVAL_STEP_MS
++    Column(modifier = modifier) {
++        TextNormal(
++            text = stringResource(id = R.string.tap_and_drag_interval) + " (${value}ms)",
++            modifier = Modifier.fillMaxWidth().padding(bottom = dimensionResource(R.dimen.padding_small))
++        )
++        TextNormalSecondary(
++            text = info,
++            modifier = Modifier.fillMaxWidth().padding(bottom = dimensionResource(R.dimen.padding_small))
++        )
++        Slider(
++            value = value.toFloat(),
++            onValueChange = { newValue ->
++                val stepped = MIN_TAP_AND_DRAG_INTERVAL_MS +
++                    ((newValue - MIN_TAP_AND_DRAG_INTERVAL_MS) / TAP_AND_DRAG_INTERVAL_STEP_MS).toInt() *
++                    TAP_AND_DRAG_INTERVAL_STEP_MS
++                onValueChange(
++                    stepped.coerceIn(MIN_TAP_AND_DRAG_INTERVAL_MS, MAX_TAP_AND_DRAG_INTERVAL_MS)
++                )
++            },
++            valueRange = MIN_TAP_AND_DRAG_INTERVAL_MS.toFloat()..MAX_TAP_AND_DRAG_INTERVAL_MS.toFloat(),
++            steps = steps - 1
++        )
++    }
++}
++
+ @Composable
+ private fun SettingsTitle(
+     text: String,
+diff --git a/app/src/main/java/com/atharok/btremote/ui/theme/Color.kt b/app/src/main/java/com/atharok/btremote/ui/theme/Color.kt
+index 58a914d..dbac49c 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/theme/Color.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/theme/Color.kt
+@@ -126,9 +126,9 @@ val errorDark = Color(0xFFFFB4AB)
+ val onErrorDark = Color(0xFF690005)
+ val errorContainerDark = Color(0xFF93000A)
+ val onErrorContainerDark = Color(0xFFFFDAD6)
+-val backgroundDark = Color(0xFF111318)
++val backgroundDark = Color(0xFF121212)
+ val onBackgroundDark = Color(0xFFE2E2E9)
+-val surfaceDark = Color(0xFF111318)
++val surfaceDark = Color(0xFF121212)
+ val onSurfaceDark = Color(0xFFE2E2E9)
+ val surfaceVariantDark = Color(0xFF44474E)
+ val onSurfaceVariantDark = Color(0xFFC4C6CF)
+diff --git a/app/src/main/java/com/atharok/btremote/ui/theme/Theme.kt b/app/src/main/java/com/atharok/btremote/ui/theme/Theme.kt
+index dcf44fc..fd41911 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/theme/Theme.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/theme/Theme.kt
+@@ -271,16 +271,15 @@ fun BtRemoteTheme(
+     content: @Composable () -> Unit
+ ) {
+ 
++    @Suppress("UNUSED_VARIABLE")
+     val theme = appearance.theme
+     val useDynamicColors = appearance.useDynamicColors
+     val useBlackColorForDarkTheme = appearance.useBlackColorForDarkTheme
+     val useFullScreen = appearance.useFullScreen
+ 
+-    val useDarkTheme = when(theme) {
+-        ThemeEntity.SYSTEM -> isSystemInDarkTheme()
+-        ThemeEntity.LIGHT -> false
+-        ThemeEntity.DARK -> true
+-    }
++    // This minimalist trackpad build is dark-only. Settings entries remain
++    // available on the pre-connection screens, but the palette stays dark.
++    val useDarkTheme = true
+ 
+     val colorScheme = when {
+         useDynamicColors && isDynamicColorsAvailable() -> {
+@@ -306,7 +305,7 @@ fun BtRemoteTheme(
+             }
+         }
+         else -> lightScheme
+-    }
++    }.copy(background = Color(0xFF121212), surface = Color(0xFF121212))
+ 
+     LaunchedEffect(useFullScreen) {
+         context.setFullScreen(useFullScreen)
+diff --git a/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePad.kt b/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePad.kt
+index f1b7eb3..ad8f834 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePad.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePad.kt
+@@ -1,23 +1,18 @@
+ package com.atharok.btremote.ui.views.mouse
+ 
+-import androidx.compose.foundation.gestures.awaitEachGesture
+-import androidx.compose.foundation.gestures.awaitFirstDown
++import android.view.ViewConfiguration
+ import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.Shape
+-import androidx.compose.ui.input.pointer.PointerInputChange
+-import androidx.compose.ui.input.pointer.changedToDown
+ import androidx.compose.ui.input.pointer.pointerInput
+-import androidx.compose.ui.input.pointer.positionChange
+-import com.atharok.btremote.common.utils.Ref
+-import com.atharok.btremote.common.utils.TAP_DRIFT_MAX_PX
+-import com.atharok.btremote.common.utils.TAP_DURATION_MAX
++import androidx.compose.ui.platform.LocalContext
+ import com.atharok.btremote.domain.entities.remoteInput.MouseAction
+-import com.atharok.btremote.ui.components.DefaultElevatedCard
+ 
+ @Composable
+ fun MousePad(
+@@ -26,146 +21,60 @@ fun MousePad(
+     sendMouseAction: (input: MouseAction) -> Unit,
+     sendMousePosition: (Float, Float) -> Unit,
+     sendMouseScroll: (Float) -> Unit,
+-    shape: Shape,
++    tapAndDragIntervalMs: Long = 180L,
++    onDesktopSwitch: (Int) -> Unit = {},
++    onReleaseShortcut: () -> Unit = {},
++    shape: Shape = RectangleShape,
+     modifier: Modifier = Modifier
+ ) {
+-    val tapStartTimestamp = remember { Ref(0L) }
+-    val tapFingerCount = remember { Ref(0) }
+-    val tapAccumulatedDrift = remember { Ref(0f) }
+-    val scrollAccumulator = remember { Ref(0f) }
+-
+-    DefaultElevatedCard(
+-        modifier = modifier,
+-        shape = shape
++    val context = LocalContext.current
++    val viewConfiguration = remember(context) { ViewConfiguration.get(context) }
++    val touchSlop = remember(viewConfiguration) { viewConfiguration.scaledTouchSlop.toFloat() }
++
++    // Keep callbacks fresh without recreating the stateful recognizer on recomposition.
++    val latestSendAction by rememberUpdatedState(sendMouseAction)
++    val latestSendPosition by rememberUpdatedState(sendMousePosition)
++    val latestSendScroll by rememberUpdatedState(sendMouseScroll)
++    val latestDesktopSwitch by rememberUpdatedState(onDesktopSwitch)
++    val latestReleaseShortcut by rememberUpdatedState(onReleaseShortcut)
++
++    val recognizer = remember(
++        mouseSpeed, scrollSpeed, tapAndDragIntervalMs, touchSlop
+     ) {
+-        Box(
+-            modifier = Modifier
+-                .fillMaxSize()
+-                .pointerInput(Unit) {
+-                    awaitEachGesture {
+-                        awaitFirstDown()
+-                        while (true) {
+-                            val event = awaitPointerEvent()
+-                            val inputChanges = event.changes
+-
+-                            doMove(
+-                                mouseSpeed = mouseSpeed,
+-                                inputChanges = inputChanges,
+-                                sendMousePosition = sendMousePosition
+-                            )
+-
+-                            doTap(
+-                                inputChanges = inputChanges,
+-                                tapStartTimestamp = tapStartTimestamp.value,
+-                                onTapStartTimestampChange = { tapStartTimestamp.value = it },
+-                                tapFingerCount = tapFingerCount.value,
+-                                onTapFingerCountChange = { tapFingerCount.value = it },
+-                                tapAccumulatedDrift = tapAccumulatedDrift.value,
+-                                onTapAccumulatedDriftChange = { tapAccumulatedDrift.value = it },
+-                                sendMouseAction = sendMouseAction
+-                            )
+-
+-                            doWheel(
+-                                inputChanges = inputChanges,
+-                                scrollSpeed = scrollSpeed,
+-                                scrollAccumulator = scrollAccumulator,
+-                                sendMouseScroll = sendMouseScroll
+-                            )
+-
+-                            inputChanges.forEach { it.consume() }
+-
+-                        }
+-                    }
+-                }
++        TrackpadGestureRecognizer(
++            mouseSpeed = mouseSpeed,
++            scrollSpeed = scrollSpeed,
++            tapAndDragIntervalMs = tapAndDragIntervalMs,
++            touchSlop = touchSlop,
++            sendMouseAction = { latestSendAction(it) },
++            sendMousePosition = { x, y -> latestSendPosition(x, y) },
++            sendMouseScroll = { wheel -> latestSendScroll(wheel) },
++            onDesktopSwitch = { direction -> latestDesktopSwitch(direction) },
++            onReleaseShortcut = { latestReleaseShortcut() }
+         )
+     }
+-}
+-
+-// ---- Actions ----
+-
+-private fun doMove(
+-    mouseSpeed: Float,
+-    inputChanges: List<PointerInputChange>,
+-    sendMousePosition: (Float, Float) -> Unit
+-) {
+-    if(inputChanges.size != 1) return
+-    val delta: Offset = inputChanges.first().positionChange()
+-    sendMousePosition(delta.x * mouseSpeed, delta.y * mouseSpeed)
+-}
+-
+-private fun doTap(
+-    inputChanges: List<PointerInputChange>,
+-    tapStartTimestamp: Long,
+-    onTapStartTimestampChange: (Long) -> Unit,
+-    tapFingerCount: Int,
+-    onTapFingerCountChange: (Int) -> Unit,
+-    tapAccumulatedDrift: Float,
+-    onTapAccumulatedDriftChange: (Float) -> Unit,
+-    sendMouseAction: (input: MouseAction) -> Unit
+-) {
+-    // Store the maximum number of fingers that simultaneously touched the pad, used to determine
+-    // the tap action (1 finger = left click, 2 fingers = right click, 3 fingers = middle click).
+-    if (inputChanges.size > tapFingerCount) {
+-        onTapFingerCountChange(inputChanges.size)
+-    }
+ 
+-    // If a first finger touches the pad, store the timestamp of the initial contact.
+-    val isFingerDown = inputChanges.any { it.changedToDown() }
+-    if (isFingerDown && tapStartTimestamp == 0L) {
+-        onTapStartTimestampChange(System.currentTimeMillis())
+-        return
++    // View destruction / recomposition away from the pad must release held buttons.
++    DisposableEffect(recognizer) {
++        onDispose { recognizer.cleanup() }
+     }
+ 
+-    // Track how much the fingers have moved on the pad. If they moved too much, the gesture will
+-    // not be considered a tap.
+-    onTapAccumulatedDriftChange(
+-        tapAccumulatedDrift + inputChanges.maxOf { it.positionChange().getDistance() }
+-    )
+-
+-    // If all fingers are lifted, check if the gesture qualifies as a tap
+-    val isAllFingersUp = inputChanges.none { it.pressed }
+-    if (isAllFingersUp) {
+-        val tapDuration = System.currentTimeMillis() - tapStartTimestamp
+-
+-        if (tapDuration < TAP_DURATION_MAX && tapAccumulatedDrift < TAP_DRIFT_MAX_PX) {
+-            when (tapFingerCount) {
+-                1 -> sendMouseAction(MouseAction.MOUSE_CLICK_LEFT)
+-                2 -> sendMouseAction(MouseAction.MOUSE_CLICK_RIGHT)
+-                3 -> sendMouseAction(MouseAction.MOUSE_CLICK_MIDDLE)
++    Box(
++        modifier = modifier.pointerInput(Unit) {
++            try {
++                // One long-lived event scope: gesture state survives across
++                // consecutive taps/presses without recreating the recognizer.
++                awaitPointerEventScope {
++                    while (true) {
++                        val event = awaitPointerEvent()
++                        recognizer.onPointerEvent(event)
++                        event.changes.forEach { it.consume() }
++                    }
++                }
++            } finally {
++                // Coroutine cancellation / Activity destruction.
++                recognizer.cleanup()
+             }
+-            sendMouseAction(MouseAction.NONE)
+         }
+-
+-        // Reset state
+-        onTapStartTimestampChange(0L)
+-        onTapFingerCountChange(0)
+-        onTapAccumulatedDriftChange(0f)
+-    }
++    )
+ }
+-
+-private fun doWheel(
+-    inputChanges: List<PointerInputChange>,
+-    scrollSpeed: Float,
+-    scrollAccumulator: Ref<Float>,
+-    sendMouseScroll: (Float) -> Unit
+-) {
+-    if(inputChanges.size != 2) return
+-
+-    // Average the delta Y across all fingers using positionChange() for consistency
+-    val avgDeltaY = inputChanges
+-        .map { it.positionChange().y }
+-        .average()
+-        .toFloat()
+-
+-    if (avgDeltaY == 0f) return // Nothing to scroll
+-
+-    // Accumulate movement until a full scroll step is reached
+-    scrollAccumulator.value += avgDeltaY
+-
+-    val steps = (scrollAccumulator.value / 20f).toInt()
+-    if (steps != 0) {
+-        sendMouseScroll(steps * scrollSpeed)
+-        sendMouseScroll(0f)
+-        scrollAccumulator.value -= steps * 20f
+-    }
+-}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePadLayout.kt b/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePadLayout.kt
+index a36997a..598f0aa 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePadLayout.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/views/mouse/MousePadLayout.kt
+@@ -1,18 +1,30 @@
+ package com.atharok.btremote.ui.views.mouse
+ 
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.foundation.layout.absolutePadding
+ import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.navigationBars
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.statusBars
++import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.RectangleShape
++import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.res.dimensionResource
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+@@ -22,6 +34,145 @@ import com.atharok.btremote.common.utils.Ref
+ import com.atharok.btremote.domain.entities.remoteInput.MouseAction
+ import com.atharok.btremote.ui.components.customButtons.EmptySurfaceButton
+ import com.atharok.btremote.ui.components.customButtons.IconHoldButton
++import com.atharok.btremote.ui.components.customButtons.SurfaceButton
++
++private val TrackpadPageBackground = Color(0xFF121212)
++private val TrackpadSurface = Color(0xFF202020)
++private val TrackpadBarBackground = Color(0xFF181818)
++private val TrackpadIconTint = Color(0xFFE0E0E0)
++
++/**
++ * Full screen trackpad layout used by the minimalist touchpad UI.
++ * Reuses the original mouse action state propagation; only the bottom icon
++ * bar and the system inset handling are new.
++ */
++@Composable
++fun FullscreenMousePadLayout(
++    mouseSpeed: Float,
++    scrollSpeed: Float,
++    shouldInvertMouseScrollingDirection: Boolean,
++    tapAndDragIntervalMs: Long,
++    sendMouseInput: (MouseAction, Float, Float, Float) -> Unit,
++    onDesktopSwitch: (Int) -> Unit,
++    onReleaseShortcut: () -> Unit,
++    onDisconnect: () -> Unit,
++    isConnected: Boolean,
++    modifier: Modifier = Modifier
++) {
++    val mouseAction: Ref<MouseAction> = remember { Ref(MouseAction.NONE) }
++    val sendAction: (MouseAction) -> Unit = {
++        mouseAction.value = it
++        sendMouseInput(mouseAction.value, 0f, 0f, 0f)
++    }
++
++    Column(
++        modifier = modifier
++            .background(TrackpadPageBackground)
++            .windowInsetsPadding(WindowInsets.statusBars)
++    ) {
++        MousePad(
++            mouseSpeed = mouseSpeed,
++            scrollSpeed = scrollSpeed,
++            tapAndDragIntervalMs = tapAndDragIntervalMs,
++            sendMouseAction = sendAction,
++            sendMousePosition = { x: Float, y: Float ->
++                sendMouseInput(mouseAction.value, x, y, 0f)
++            },
++            sendMouseScroll = { wheel: Float ->
++                val mouseWheel = wheel * if (shouldInvertMouseScrollingDirection) -1f else 1f
++                sendMouseInput(mouseAction.value, 0f, 0f, mouseWheel)
++            },
++            onDesktopSwitch = onDesktopSwitch,
++            onReleaseShortcut = onReleaseShortcut,
++            modifier = Modifier
++                .fillMaxWidth()
++                .weight(1f)
++                .background(TrackpadSurface)
++        )
++
++        CompactMouseButtonBar(
++            sendMouseAction = sendAction,
++            onDisconnect = onDisconnect,
++            isConnected = isConnected,
++            modifier = Modifier
++                .fillMaxWidth()
++                .windowInsetsPadding(WindowInsets.navigationBars)
++        )
++    }
++}
++
++@Composable
++private fun CompactMouseButtonBar(
++    sendMouseAction: (MouseAction) -> Unit,
++    onDisconnect: () -> Unit,
++    isConnected: Boolean,
++    modifier: Modifier = Modifier
++) {
++    Row(
++        modifier = modifier
++            .background(TrackpadBarBackground)
++            .padding(horizontal = 8.dp, vertical = 4.dp),
++        verticalAlignment = Alignment.CenterVertically
++    ) {
++        CompactMouseButton(
++            image = AppIcons.Left,
++            label = stringResource(id = R.string.mouse_click_left),
++            onDown = { sendMouseAction(MouseAction.MOUSE_CLICK_LEFT) },
++            onUp = { sendMouseAction(MouseAction.NONE) },
++            modifier = Modifier.weight(1f)
++        )
++        CompactMouseButton(
++            image = AppIcons.Round,
++            label = stringResource(id = R.string.mouse_click_middle),
++            onDown = { sendMouseAction(MouseAction.MOUSE_CLICK_MIDDLE) },
++            onUp = { sendMouseAction(MouseAction.NONE) },
++            modifier = Modifier.weight(1f)
++        )
++        CompactMouseButton(
++            image = AppIcons.Right,
++            label = stringResource(id = R.string.mouse_click_right),
++            onDown = { sendMouseAction(MouseAction.MOUSE_CLICK_RIGHT) },
++            onUp = { sendMouseAction(MouseAction.NONE) },
++            modifier = Modifier.weight(1f)
++        )
++        IconButton(
++            onClick = onDisconnect,
++            modifier = Modifier.size(44.dp)
++        ) {
++            Icon(
++                imageVector = AppIcons.Disconnect,
++                contentDescription = stringResource(id = R.string.disconnect),
++                tint = if (isConnected) TrackpadIconTint else Color(0xFF707070),
++                modifier = Modifier.size(20.dp)
++            )
++        }
++    }
++}
++
++@Composable
++private fun CompactMouseButton(
++    image: ImageVector,
++    label: String,
++    onDown: () -> Unit,
++    onUp: () -> Unit,
++    modifier: Modifier = Modifier
++) {
++    SurfaceButton(
++        touchDown = onDown,
++        touchUp = onUp,
++        modifier = modifier.height(44.dp),
++        shape = RoundedCornerShape(8.dp),
++        elevation = 0.dp,
++        shadowElevation = 0.dp
++    ) {
++        Icon(
++            imageVector = image,
++            contentDescription = label,
++            tint = TrackpadIconTint,
++            modifier = Modifier.size(20.dp)
++        )
++    }
++}
+ 
+ @Composable
+ fun MousePadLayout(
+diff --git a/app/src/main/java/com/atharok/btremote/ui/views/mouse/TrackpadGestureRecognizer.kt b/app/src/main/java/com/atharok/btremote/ui/views/mouse/TrackpadGestureRecognizer.kt
+new file mode 100644
+index 0000000..29aec72
+--- /dev/null
++++ b/app/src/main/java/com/atharok/btremote/ui/views/mouse/TrackpadGestureRecognizer.kt
+@@ -0,0 +1,491 @@
++package com.atharok.btremote.ui.views.mouse
++
++import android.os.Handler
++import android.os.Looper
++import android.util.Log
++import android.view.MotionEvent
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.input.pointer.PointerEvent
++import androidx.compose.ui.input.pointer.positionChange
++import com.atharok.btremote.common.utils.TAP_DURATION_MAX
++import com.atharok.btremote.domain.entities.remoteInput.MouseAction
++import kotlin.math.abs
++import kotlin.math.max
++
++// Development trace switch. False in the shipped APK: Log calls are compiled
++// out, so there is no per-move logging cost.
++private const val DEBUG_TRACKPAD = false
++private const val TRACE_TAG = "TrackpadGesture"
++
++internal enum class SingleFingerState {
++    IDLE,
++    PRESSED,
++    MOVING,
++    /** First tap has sent LEFT DOWN and is holding it, waiting for the second touch. */
++    TAP_DRAG_ARMED,
++    /** Second touch arrived; LEFT is still held; waiting for move or lift. */
++    TAP_DRAG_PENDING,
++    /** Dragging with the LEFT button held from the first tap. */
++    DRAGGING
++}
++
++private enum class MultiFingerMode { NONE, TWO, THREE }
++
++/**
++ * Gesture-only recognizer. It maps touch events onto the *existing* input
++ * callbacks; no HID report, report id, descriptor, send flow or mouse math is
++ * reimplemented here.
++ *
++ * Single finger tap-and-drag follows libinput's model: the first tap sends a
++ * button DOWN and keeps it held. A second touch inside the configurable window
++ * never sends another DOWN; movement continues the same press, and lifting
++ * without movement completes a second click.
++ */
++internal class TrackpadGestureRecognizer(
++    private val mouseSpeed: Float,
++    private val scrollSpeed: Float,
++    /** libinput-style tap-and-drag interval in ms (default 180, range 100..400). */
++    private val tapAndDragIntervalMs: Long,
++    private val touchSlop: Float,
++    private val sendMouseAction: (MouseAction) -> Unit,
++    private val sendMousePosition: (Float, Float) -> Unit,
++    private val sendMouseScroll: (Float) -> Unit,
++    /** +1 = Ctrl+Win+Right, -1 = Ctrl+Win+Left. Sent through the existing keyboard input interface. */
++    private val onDesktopSwitch: (Int) -> Unit,
++    private val onReleaseShortcut: () -> Unit
++) {
++    private val handler = Handler(Looper.getMainLooper())
++    private var tapDragTimer: Runnable? = null
++    private var pendingDragTimer: Runnable? = null
++
++    // ---- Single finger ----
++    private var singleState = SingleFingerState.IDLE
++    private var activePointerId = -1
++    // Compose PointerId (monotonic Long from MotionEventAdapter). It is NOT the
++    // same as MotionEvent.getPointerId(); both are kept for different purposes.
++    private var activeComposePointerId = -1L
++    private var firstTapDownTime = 0L
++    private var firstTapPosition = Offset.Zero
++    private var firstTapMoved = false
++    private var tapDragStartPosition = Offset.Zero
++    /** Mirrors the real HID left button state; never reset without sending NONE. */
++    private var leftPressed = false
++
++    // ---- Multi finger ----
++    private var multiMode = MultiFingerMode.NONE
++    private var multiMaxPointers = 0
++    private var multiStartTime = 0L
++    private var multiStartPositions = mutableMapOf<Int, Offset>()
++    private var multiDrift = 0f
++    private var multiTapValid = true
++    private var swipeStart = Offset.Zero
++    private var swipeTriggered = false
++    private var shortcutPressed = false
++    private val activeIds = mutableSetOf<Int>()
++    private var scrollAccumulator = 0f
++
++    // ---- Event entry ----
++
++    fun onPointerEvent(event: PointerEvent) {
++        when (event.motionEvent?.actionMasked ?: MotionEvent.ACTION_MOVE) {
++            MotionEvent.ACTION_DOWN -> onDown(event)
++            MotionEvent.ACTION_POINTER_DOWN -> onPointerDown(event)
++            MotionEvent.ACTION_UP -> onUp(event)
++            MotionEvent.ACTION_POINTER_UP -> onPointerUp(event)
++            MotionEvent.ACTION_MOVE -> onMove(event)
++            MotionEvent.ACTION_CANCEL -> cleanup()
++        }
++    }
++
++    /**
++     * Release everything this recognizer may have pressed. Idempotent: a second
++     * call only sends redundant release reports, never a new click.
++     */
++    fun cleanup() {
++        // Cancel first, so a timer can never fire a late release after cleanup.
++        cancelTimers()
++        if (leftPressed) {
++            trace("CLEANUP_RELEASE", singleState, action = "LEFT_UP")
++            sendMouseAction(MouseAction.NONE)
++        }
++        releaseMulti()
++        resetSingle()
++        activeIds.clear()
++        scrollAccumulator = 0f
++    }
++
++    private fun onDown(event: PointerEvent) {
++        val id = event.pointerIdAt(0)
++        val composeId = event.changes.getOrNull(0)?.id?.value ?: -1L
++        // Keep tap positions in the same Compose coordinate space as positionChange().
++        val position = event.changes.getOrNull(0)?.position ?: event.positionAt(0)
++
++        // libinput tap-and-drag: the second touch of a tap must NOT run the
++        // generic down initialization, otherwise the held LEFT button is lost.
++        if (singleState == SingleFingerState.TAP_DRAG_ARMED && leftPressed) {
++            cancelTimers()
++            activeIds.add(id)
++            multiMaxPointers = 1
++            singleState = SingleFingerState.TAP_DRAG_PENDING
++            activePointerId = id
++            activeComposePointerId = composeId
++            tapDragStartPosition = position
++            armPendingDragTimeout()
++            // No DOWN, no NONE, no move: the button from the first tap stays held.
++            trace("SECOND_DOWN", singleState, id, composeId, 1, position, action = "KEEP_LEFT_HELD")
++            return
++        }
++
++        // A new primary down while a previous gesture is still pending ends the old one.
++        releaseMulti()
++        if (leftPressed) {
++            sendMouseAction(MouseAction.NONE)
++        }
++        resetSingle()
++        activeIds.clear()
++        activeIds.add(id)
++        multiMaxPointers = 1
++
++        singleState = SingleFingerState.PRESSED
++        activePointerId = id
++        activeComposePointerId = composeId
++        firstTapDownTime = System.currentTimeMillis()
++        firstTapPosition = position
++        firstTapMoved = false
++        trace("FIRST_DOWN", singleState, id, composeId, 1, position, action = "NONE")
++    }
++
++    private fun onPointerDown(event: PointerEvent) {
++        val id = event.pointerIdAt(event.actionIndexValue)
++        activeIds.add(id)
++        multiMaxPointers = max(multiMaxPointers, event.activePointerCount)
++
++        // Multi touch always aborts an in-flight single finger press/drag.
++        if (leftPressed) {
++            sendMouseAction(MouseAction.NONE)
++        }
++        resetSingle()
++
++        if (multiMaxPointers == 2) {
++            multiMode = MultiFingerMode.TWO
++            multiStartTime = System.currentTimeMillis()
++            multiDrift = 0f
++            multiTapValid = true
++            multiStartPositions = activeIds.associateWith { pointerId ->
++                val index = event.findPointerIndexValue(pointerId)
++                if (index >= 0) event.positionAt(index) else Offset.Zero
++            }.toMutableMap()
++        } else if (multiMaxPointers >= 3) {
++            // Once three fingers are seen this round, it can never degrade to a
++            // two finger right click, even if a finger lifts afterwards.
++            multiMode = MultiFingerMode.THREE
++            multiStartPositions.clear()
++            swipeStart = averagePosition(event)
++            swipeTriggered = false
++        }
++    }
++
++    private fun onPointerUp(event: PointerEvent) {
++        activeIds.remove(event.pointerIdAt(event.actionIndexValue))
++        // multiMode is intentionally kept: three fingers stay three fingers.
++    }
++
++    private fun onUp(event: PointerEvent) {
++        val id = event.pointerIdAt(event.actionIndexValue)
++        activeIds.remove(id)
++
++        if (singleState != SingleFingerState.IDLE && activePointerId == id) {
++            when (singleState) {
++                SingleFingerState.PRESSED -> {
++                    val isTap = !firstTapMoved &&
++                        System.currentTimeMillis() - firstTapDownTime <= TAP_DURATION_MAX
++                    if (isTap) {
++                        // libinput: a tap sends button DOWN and holds it. The click
++                        // is registered on DOWN, so there is no perceived latency.
++                        cancelTimers()
++                        clearGestureGeometry()
++                        sendMouseAction(MouseAction.MOUSE_CLICK_LEFT)
++                        leftPressed = true
++                        singleState = SingleFingerState.TAP_DRAG_ARMED
++                        armFirstTapTimeout()
++                        trace("FIRST_TAP_DOWN", singleState, id, action = "LEFT_DOWN_HELD")
++                    } else {
++                        resetSingle()
++                        trace("FIRST_UP_MOVED", SingleFingerState.IDLE, id, action = "NO_CLICK")
++                    }
++                }
++                SingleFingerState.MOVING -> {
++                    resetSingle()
++                    trace("MOVE_UP", SingleFingerState.IDLE, id, action = "NO_CLICK")
++                }
++                SingleFingerState.TAP_DRAG_PENDING -> {
++                    // No effective move: complete the second click. The first
++                    // DOWN is still held, so release it first, then send a full
++                    // click; Windows sees two complete clicks (a double click).
++                    cancelTimers()
++                    sendMouseAction(MouseAction.NONE)
++                    leftPressed = false
++                    clearGestureGeometry()
++                    sendMouseAction(MouseAction.MOUSE_CLICK_LEFT)
++                    sendMouseAction(MouseAction.NONE)
++                    leftPressed = false
++                    trace("SECOND_UP_DOUBLE_CLICK", SingleFingerState.IDLE, id, action = "UP_DOWN_UP")
++                }
++                SingleFingerState.DRAGGING -> {
++                    cancelTimers()
++                    if (leftPressed) {
++                        sendMouseAction(MouseAction.NONE)
++                    }
++                    resetSingle()
++                    trace("DRAG_UP", SingleFingerState.IDLE, id, action = "LEFT_UP")
++                }
++                // Defensive: ARMED is entered only after the first finger is up.
++                // If a late UP with the captured id arrives, keep the held button
++                // intact and let the pending timeout complete the click.
++                SingleFingerState.TAP_DRAG_ARMED -> {
++                    trace("ARMED_LATE_UP", singleState, id, action = "KEEP_LEFT_HELD")
++                }
++                SingleFingerState.IDLE -> Unit
++            }
++            return
++        }
++
++        if (activeIds.isEmpty()) {
++            if (multiMode == MultiFingerMode.TWO &&
++                multiTapValid &&
++                System.currentTimeMillis() - multiStartTime <= TAP_DURATION_MAX &&
++                multiDrift <= touchSlop
++            ) {
++                sendMouseAction(MouseAction.MOUSE_CLICK_RIGHT)
++                sendMouseAction(MouseAction.NONE)
++            }
++            releaseMulti()
++        }
++        multiMaxPointers = 0
++    }
++
++    private fun onMove(event: PointerEvent) {
++        if (singleState != SingleFingerState.IDLE &&
++            activePointerId >= 0 &&
++            activeIds.isNotEmpty() &&
++            activePointerId !in activeIds
++        ) {
++            // Pointer lost abnormally while a button may be held.
++            cleanup()
++            return
++        }
++
++        when {
++            activeIds.size <= 1 && singleState != SingleFingerState.IDLE -> {
++                // Must match the Compose PointerId captured on DOWN. Matching the
++                // MotionEvent pointer id drops every ordinary MOVE after the first gesture.
++                val change = event.changes.firstOrNull { it.id.value == activeComposePointerId }
++                if (change != null) {
++                    when (singleState) {
++                        SingleFingerState.PRESSED, SingleFingerState.MOVING -> {
++                            // Original doMove() calculation, on every MOVE, with
++                            // no touchSlop gate and no extra timer.
++                            val delta = change.positionChange()
++                            sendMousePosition(delta.x * mouseSpeed, delta.y * mouseSpeed)
++                            if (singleState == SingleFingerState.PRESSED &&
++                                (change.position - firstTapPosition).getDistance() > touchSlop
++                            ) {
++                                firstTapMoved = true
++                                singleState = SingleFingerState.MOVING
++                            }
++                            trace(
++                                if (singleState == SingleFingerState.MOVING) "MOVE" else "MOVE_FIRST",
++                                singleState, activePointerId, activeComposePointerId,
++                                event.activePointerCount, change.position, delta, "SEND_POSITION"
++                            )
++                        }
++                        SingleFingerState.TAP_DRAG_PENDING -> {
++                            val delta = change.positionChange()
++                            if ((change.position - tapDragStartPosition).getDistance() > touchSlop) {
++                                cancelTimers()
++                                singleState = SingleFingerState.DRAGGING
++                                // No new LEFT DOWN: the first tap already holds it.
++                                // Only the current delta is sent; the pre-threshold
++                                // movement is intentionally discarded (no jump).
++                                sendMousePosition(delta.x * mouseSpeed, delta.y * mouseSpeed)
++                                trace("DRAG_START", singleState, activePointerId, activeComposePointerId,
++                                    event.activePointerCount, change.position, delta,
++                                    "SEND_CURRENT_DELTA_ONLY")
++                            } else {
++                                trace("TAP_DRAG_SUBSLOP", singleState, activePointerId,
++                                    activeComposePointerId, event.activePointerCount,
++                                    change.position, delta, "DISCARD_SUBSLOP_DELTA")
++                            }
++                        }
++                        SingleFingerState.DRAGGING -> {
++                            val delta = change.positionChange()
++                            sendMousePosition(delta.x * mouseSpeed, delta.y * mouseSpeed)
++                            trace("DRAG_MOVE", singleState, activePointerId, activeComposePointerId,
++                                event.activePointerCount, change.position, delta, "SEND_POSITION")
++                        }
++                        SingleFingerState.IDLE, SingleFingerState.TAP_DRAG_ARMED -> Unit
++                    }
++                }
++            }
++
++            multiMode == MultiFingerMode.TWO -> {
++                // Keep the original doWheel() calculation unchanged.
++                if (event.changes.size == 2) {
++                    val avgDeltaY = event.changes.map { it.positionChange().y }.average().toFloat()
++                    if (avgDeltaY != 0f) {
++                        scrollAccumulator += avgDeltaY
++                        val steps = (scrollAccumulator / 20f).toInt()
++                        if (steps != 0) {
++                            sendMouseScroll(steps * scrollSpeed)
++                            sendMouseScroll(0f)
++                            scrollAccumulator -= steps * 20f
++                        }
++                    }
++                }
++                for (pointerId in activeIds) {
++                    val start = multiStartPositions[pointerId] ?: continue
++                    val index = event.findPointerIndexValue(pointerId)
++                    if (index < 0) continue
++                    multiDrift = max(multiDrift, (event.positionAt(index) - start).getDistance())
++                }
++                if (multiDrift > touchSlop) multiTapValid = false
++            }
++
++            multiMode == MultiFingerMode.THREE -> {
++                val current = averagePosition(event)
++                val dx = current.x - swipeStart.x
++                val dy = current.y - swipeStart.y
++                val threshold = max(touchSlop * 4f, 60f)
++                if (!swipeTriggered && abs(dx) > threshold && abs(dx) > abs(dy) * 1.5f) {
++                    // Swipe left -> next desktop (Right); swipe right -> previous desktop (Left).
++                    onDesktopSwitch(if (dx < 0f) 1 else -1)
++                    swipeTriggered = true
++                    shortcutPressed = true
++                }
++            }
++        }
++    }
++
++    // ---- Helpers ----
++
++    /** First tap only: no second touch in window => complete the single click. */
++    private fun armFirstTapTimeout() {
++        cancelTimers()
++        val runnable = Runnable {
++            tapDragTimer = null
++            if (singleState == SingleFingerState.TAP_DRAG_ARMED && leftPressed) {
++                sendMouseAction(MouseAction.NONE)
++                leftPressed = false
++                clearGestureGeometry()
++                trace("TAP_TIMEOUT_SINGLE_CLICK", SingleFingerState.IDLE, action = "LEFT_UP")
++            }
++        }
++        tapDragTimer = runnable
++        handler.postDelayed(runnable, tapAndDragIntervalMs)
++    }
++
++    /** Second touch held longer than the window without move => drag, no new DOWN. */
++    private fun armPendingDragTimeout() {
++        cancelTimers()
++        val runnable = Runnable {
++            pendingDragTimer = null
++            if (singleState == SingleFingerState.TAP_DRAG_PENDING && leftPressed) {
++                singleState = SingleFingerState.DRAGGING
++                trace("PENDING_DRAG_TIMEOUT", singleState, action = "KEEP_LEFT_HELD")
++            }
++        }
++        pendingDragTimer = runnable
++        handler.postDelayed(runnable, tapAndDragIntervalMs)
++    }
++
++    private fun cancelTimers() {
++        tapDragTimer?.let { handler.removeCallbacks(it) }
++        tapDragTimer = null
++        pendingDragTimer?.let { handler.removeCallbacks(it) }
++        pendingDragTimer = null
++    }
++
++    /** Clears geometry and state only; never touches the real button state. */
++    private fun clearGestureGeometry() {
++        singleState = SingleFingerState.IDLE
++        activePointerId = -1
++        activeComposePointerId = -1L
++        firstTapDownTime = 0L
++        firstTapPosition = Offset.Zero
++        firstTapMoved = false
++        tapDragStartPosition = Offset.Zero
++    }
++
++    /** Full single-finger reset; caller must have released a held button first. */
++    private fun resetSingle() {
++        cancelTimers()
++        clearGestureGeometry()
++        leftPressed = false
++    }
++
++    private fun releaseMulti() {
++        if (shortcutPressed) {
++            onReleaseShortcut()
++            shortcutPressed = false
++        }
++        multiMode = MultiFingerMode.NONE
++        multiMaxPointers = 0
++        multiStartTime = 0L
++        multiStartPositions.clear()
++        multiDrift = 0f
++        multiTapValid = true
++        swipeTriggered = false
++        scrollAccumulator = 0f
++    }
++
++    private fun averagePosition(event: PointerEvent): Offset {
++        if (activeIds.isEmpty()) return Offset.Zero
++        var x = 0f
++        var y = 0f
++        var count = 0
++        for (pointerId in activeIds) {
++            val index = event.findPointerIndexValue(pointerId)
++            if (index < 0) continue
++            val position = event.positionAt(index)
++            x += position.x
++            y += position.y
++            count++
++        }
++        if (count == 0) return Offset.Zero
++        return Offset(x / count, y / count)
++    }
++
++    private fun trace(
++        phase: String,
++        state: SingleFingerState,
++        pointerId: Int = -1,
++        composeId: Long = -1L,
++        pointerCount: Int = 0,
++        position: Offset = Offset.Zero,
++        delta: Offset = Offset.Zero,
++        action: String = ""
++    ) {
++        if (!DEBUG_TRACKPAD) return
++        Log.d(TRACE_TAG, "$phase state=$state pid=$pointerId cid=$composeId n=$pointerCount pos=$position delta=$delta action=$action")
++    }
++}
++
++/** MotionEvent based pointer id/index access, as required for multi touch correctness. */
++private fun PointerEvent.pointerIdAt(index: Int): Int =
++    motionEvent?.getPointerId(index) ?: changes.getOrNull(index)?.id?.value?.toInt() ?: -1
++
++private fun PointerEvent.positionAt(index: Int): Offset =
++    motionEvent?.let { Offset(it.getX(index), it.getY(index)) }
++        ?: changes.getOrNull(index)?.position ?: Offset.Zero
++
++private fun PointerEvent.findPointerIndexValue(pointerId: Int): Int {
++    val fromMotionEvent = motionEvent?.findPointerIndex(pointerId) ?: -1
++    if (fromMotionEvent >= 0) return fromMotionEvent
++    return changes.indexOfFirst { it.id.value.toInt() == pointerId }
++}
++
++private val PointerEvent.actionIndexValue: Int
++    get() = motionEvent?.actionIndex ?: 0
++
++private val PointerEvent.activePointerCount: Int
++    get() = motionEvent?.pointerCount ?: changes.count { it.pressed }
+diff --git a/app/src/main/res/drawable/ic_launcher_foreground.xml b/app/src/main/res/drawable/ic_launcher_foreground.xml
+index d2d0645..d6f7bca 100644
+--- a/app/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/app/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,43 +1,17 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="108dp"
+     android:height="108dp"
+-    android:viewportWidth="288"
+-    android:viewportHeight="288">
+-  <group android:scaleX="0.9"
+-      android:scaleY="0.9"
+-      android:translateX="14.4"
+-      android:translateY="14.4">
+-    <path
+-        android:pathData="m132,140c-4.43,0 -8,3.57 -8,8v60c0,4.43 3.57,8 8,8h24c4.43,0 8,-3.57 8,-8v-60c0,-4.43 -3.57,-8 -8,-8zM132,144c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM144.01,144c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM156.02,144c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM132,156c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM144.01,156c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM156.02,156c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM132,168c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM144.01,168c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM156.02,168c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM144,180c3.55,0 7,1.19 9.8,3.37l-5.75,5.75C146.86,188.41 145.48,188 144,188c-1.48,0 -2.86,0.41 -4.05,1.12l-5.71,-5.71C137.03,181.23 140.46,180.03 144,180ZM156.63,186.2c2.18,2.8 3.36,6.25 3.37,9.8 -0.03,3.54 -1.23,6.97 -3.41,9.76l-5.71,-5.71C151.59,198.86 152,197.48 152,196c0,-1.48 -0.41,-2.86 -1.12,-4.05zM137.12,191.95C136.41,193.14 136,194.52 136,196c0,1.48 0.41,2.86 1.12,4.05l-5.71,5.71C129.23,202.97 128.03,199.54 128,196c0.03,-3.54 1.23,-6.97 3.41,-9.76zM144,192c2.21,0 4,1.79 4,4 0,2.21 -1.79,4 -4,4 -2.21,0 -4,-1.79 -4,-4 0,-2.21 1.79,-4 4,-4zM139.95,202.88C141.14,203.59 142.52,204 144,204c1.48,0 2.86,-0.41 4.05,-1.12l5.71,5.71C150.97,210.77 147.54,211.97 144,212c-3.54,-0.03 -6.97,-1.23 -9.76,-3.41z"
+-        android:strokeLineJoin="round"
+-        android:strokeWidth="2"
+-        android:fillColor="@color/ic_launcher_foreground"
+-        android:strokeColor="#00000000"
+-        android:fillType="evenOdd"
+-        android:strokeLineCap="round"/>
+-    <path
+-        android:pathData="m112,156h-12c-4.46,0 -8,-3.54 -8,-8V92c0,-4.46 3.54,-8 8,-8h88c4.46,0 8,3.54 8,8v56c0,4.46 -3.54,8 -8,8h-12"
+-        android:strokeLineJoin="round"
+-        android:strokeWidth="8"
+-        android:fillColor="#00000000"
+-        android:strokeColor="@color/ic_launcher_foreground"
+-        android:fillType="evenOdd"
+-        android:strokeLineCap="round"/>
+-    <path
+-        android:pathData="m121.37,117.37c12.5,-12.5 32.76,-12.5 45.25,0"
+-        android:strokeLineJoin="round"
+-        android:strokeWidth="8"
+-        android:fillColor="#00000000"
+-        android:strokeColor="@color/ic_launcher_foreground"
+-        android:fillType="evenOdd"
+-        android:strokeLineCap="round"/>
+-    <path
+-        android:pathData="m132.69,128.69c6.25,-6.25 16.38,-6.25 22.63,-0"
+-        android:strokeLineJoin="round"
+-        android:strokeWidth="8"
+-        android:fillColor="#00000000"
+-        android:strokeColor="@color/ic_launcher_foreground"
+-        android:fillType="evenOdd"
+-        android:strokeLineCap="round"/>
+-  </group>
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <group
++        android:pivotX="480"
++        android:pivotY="480"
++        android:scaleX="0.5"
++        android:scaleY="0.5">
++        <group android:translateY="960">
++            <path
++                android:fillColor="@color/ic_launcher_foreground"
++                android:pathData="M593,-80q-24,0 -46,-9t-39,-26L304,-320l33,-34q14,-14 34,-19t40,0l69,20v-287q0,-17 11.5,-28.5T520,-680q17,0 28.5,11.5T560,-640v393l-98,-28 103,103q6,6 13,9t15,3h167q33,0 56.5,-23.5T840,-240v-160q0,-17 11.5,-28.5T880,-440q17,0 28.5,11.5T920,-400v160q0,66 -47,113T760,-80H593ZM600,-360v-160q0,-17 11.5,-28.5T640,-560q17,0 28.5,11.5T680,-520v160h-80ZM720,-360v-120q0,-17 11.5,-28.5T760,-520q17,0 28.5,11.5T800,-480v120h-80ZM760,-160H565h195ZM160,-200q-33,0 -56.5,-23.5T80,-280v-480q0,-33 23.5,-56.5T160,-840h600q33,0 56.5,23.5T840,-760v160h-80v-160H160v480h72l79,80H160Z" />
++        </group>
++    </group>
+ </vector>
+diff --git a/app/src/main/res/drawable/ic_splash_screen.xml b/app/src/main/res/drawable/ic_splash_screen.xml
+index 56430f2..6c634a9 100755
+--- a/app/src/main/res/drawable/ic_splash_screen.xml
++++ b/app/src/main/res/drawable/ic_splash_screen.xml
+@@ -1,132 +1,17 @@
+-<animated-vector
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:aapt="http://schemas.android.com/aapt">
+-    <aapt:attr name="android:drawable">
+-        <vector
+-            android:name="vector"
+-            android:width="288dp"
+-            android:height="288dp"
+-            android:viewportWidth="288"
+-            android:viewportHeight="288">
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="288dp"
++    android:height="288dp"
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <group
++        android:pivotX="480"
++        android:pivotY="480"
++        android:scaleX="0.5"
++        android:scaleY="0.5">
++        <group android:translateY="960">
+             <path
+-                android:name="screen"
+-                android:pathData="M 8.62 300 L -42.15 300 C -61 300 -76 284.64 -76 265.33 L -76 22.67 C -76 3.36 -61.01 -12 -42.15 -12 L 330.15 -12 C 349.01 -12 364 3.36 364 22.67 L 364 265.33 C 364 284.64 349.01 300 330.15 300 L 279.38 300"
+-                android:fillColor="#00000000"
+-                android:strokeColor="@color/ic_launcher_foreground"
+-                android:strokeWidth="8"
+-                android:strokeLineCap="round"
+-                android:strokeLineJoin="round"
+-                android:fillType="evenOdd"/>
+-            <path
+-                android:name="wave_1"
+-                android:pathData="M 141.53 294.52 C 142.9 293.15 145.11 293.15 146.48 294.52"
+-                android:fillColor="#00000000"
+-                android:strokeColor="@color/ic_launcher_foreground"
+-                android:strokeWidth="1"
+-                android:strokeLineCap="round"
+-                android:strokeLineJoin="round"
+-                android:fillType="evenOdd"/>
+-            <path
+-                android:name="wave_2"
+-                android:pathData="M 141.53 294.52 C 142.9 293.15 145.11 293.15 146.48 294.52"
+-                android:fillColor="#00000000"
+-                android:strokeColor="@color/ic_launcher_foreground"
+-                android:strokeWidth="1"
+-                android:strokeLineCap="round"
+-                android:strokeLineJoin="round"
+-                android:fillType="evenOdd"/>
+-            <path
+-                android:name="remote"
+-                android:pathData="M 132 292 C 127.57 292 124 295.57 124 300 L 124 360 C 124 364.43 127.57 368 132 368 L 156 368 C 160.43 368 164 364.43 164 360 L 164 300 C 164 295.57 160.43 292 156 292 Z M 132 296 C 134.21 296 136 297.79 136 300 C 136 302.21 134.21 304 132 304 C 129.79 304 128 302.21 128 300 C 128 297.79 129.79 296 132 296 Z M 144.01 296 C 146.22 296 148.01 297.79 148.01 300 C 148.01 302.21 146.22 304 144.01 304 C 141.8 304 140.01 302.21 140.01 300 C 140.01 297.79 141.8 296 144.01 296 Z M 156.02 296 C 158.23 296 160.02 297.79 160.02 300 C 160.02 302.21 158.23 304 156.02 304 C 153.81 304 152.02 302.21 152.02 300 C 152.02 297.79 153.81 296 156.02 296 Z M 132 308 C 134.21 308 136 309.79 136 312 C 136 314.21 134.21 316 132 316 C 129.79 316 128 314.21 128 312 C 128 309.79 129.79 308 132 308 Z M 144.01 308 C 146.22 308 148.01 309.79 148.01 312 C 148.01 314.21 146.22 316 144.01 316 C 141.8 316 140.01 314.21 140.01 312 C 140.01 309.79 141.8 308 144.01 308 Z M 156.02 308 C 158.23 308 160.02 309.79 160.02 312 C 160.02 314.21 158.23 316 156.02 316 C 153.81 316 152.02 314.21 152.02 312 C 152.02 309.79 153.81 308 156.02 308 Z M 132 320 C 134.21 320 136 321.79 136 324 C 136 326.21 134.21 328 132 328 C 129.79 328 128 326.21 128 324 C 128 321.79 129.79 320 132 320 Z M 144.01 320 C 146.22 320 148.01 321.79 148.01 324 C 148.01 326.21 146.22 328 144.01 328 C 141.8 328 140.01 326.21 140.01 324 C 140.01 321.79 141.8 320 144.01 320 Z M 156.02 320 C 158.23 320 160.02 321.79 160.02 324 C 160.02 326.21 158.23 328 156.02 328 C 153.81 328 152.02 326.21 152.02 324 C 152.02 321.79 153.81 320 156.02 320 Z M 144 332 C 147.55 332 151 333.19 153.8 335.37 L 148.05 341.12 C 146.86 340.41 145.48 340 144 340 C 142.52 340 141.14 340.41 139.95 341.12 L 134.24 335.41 C 137.03 333.23 140.46 332.03 144 332 Z M 156.63 338.2 C 158.81 341 159.99 344.45 160 348 C 159.97 351.54 158.77 354.97 156.59 357.76 L 150.88 352.05 C 151.59 350.86 152 349.48 152 348 C 152 346.52 151.59 345.14 150.88 343.95 Z M 137.12 343.95 C 136.41 345.14 136 346.52 136 348 C 136 349.48 136.41 350.86 137.12 352.05 L 131.41 357.76 C 129.23 354.97 128.03 351.54 128 348 C 128.03 344.46 129.23 341.03 131.41 338.24 Z M 144 344 C 146.21 344 148 345.79 148 348 C 148 350.21 146.21 352 144 352 C 141.79 352 140 350.21 140 348 C 140 345.79 141.79 344 144 344 Z M 139.95 354.88 C 141.14 355.59 142.52 356 144 356 C 145.48 356 146.86 355.59 148.05 354.88 L 153.76 360.59 C 150.97 362.77 147.54 363.97 144 364 C 140.46 363.97 137.03 362.77 134.24 360.59 Z"
+                 android:fillColor="@color/ic_launcher_foreground"
+-                android:strokeColor="#00000000"
+-                android:strokeWidth="2"
+-                android:strokeLineCap="round"
+-                android:strokeLineJoin="round"
+-                android:fillType="evenOdd"/>
+-        </vector>
+-    </aapt:attr>
+-    <target android:name="remote">
+-        <aapt:attr name="android:animation">
+-            <objectAnimator
+-                android:propertyName="pathData"
+-                android:startOffset="200"
+-                android:duration="300"
+-                android:valueFrom="M 132 292 C 127.57 292 124 295.57 124 300 L 124 360 C 124 364.43 127.57 368 132 368 L 156 368 C 160.43 368 164 364.43 164 360 L 164 300 C 164 295.57 160.43 292 156 292 Z M 132 296 C 134.21 296 136 297.79 136 300 C 136 302.21 134.21 304 132 304 C 129.79 304 128 302.21 128 300 C 128 297.79 129.79 296 132 296 Z M 144.01 296 C 146.22 296 148.01 297.79 148.01 300 C 148.01 302.21 146.22 304 144.01 304 C 141.8 304 140.01 302.21 140.01 300 C 140.01 297.79 141.8 296 144.01 296 Z M 156.02 296 C 158.23 296 160.02 297.79 160.02 300 C 160.02 302.21 158.23 304 156.02 304 C 153.81 304 152.02 302.21 152.02 300 C 152.02 297.79 153.81 296 156.02 296 Z M 132 308 C 134.21 308 136 309.79 136 312 C 136 314.21 134.21 316 132 316 C 129.79 316 128 314.21 128 312 C 128 309.79 129.79 308 132 308 Z M 144.01 308 C 146.22 308 148.01 309.79 148.01 312 C 148.01 314.21 146.22 316 144.01 316 C 141.8 316 140.01 314.21 140.01 312 C 140.01 309.79 141.8 308 144.01 308 Z M 156.02 308 C 158.23 308 160.02 309.79 160.02 312 C 160.02 314.21 158.23 316 156.02 316 C 153.81 316 152.02 314.21 152.02 312 C 152.02 309.79 153.81 308 156.02 308 Z M 132 320 C 134.21 320 136 321.79 136 324 C 136 326.21 134.21 328 132 328 C 129.79 328 128 326.21 128 324 C 128 321.79 129.79 320 132 320 Z M 144.01 320 C 146.22 320 148.01 321.79 148.01 324 C 148.01 326.21 146.22 328 144.01 328 C 141.8 328 140.01 326.21 140.01 324 C 140.01 321.79 141.8 320 144.01 320 Z M 156.02 320 C 158.23 320 160.02 321.79 160.02 324 C 160.02 326.21 158.23 328 156.02 328 C 153.81 328 152.02 326.21 152.02 324 C 152.02 321.79 153.81 320 156.02 320 Z M 144 332 C 147.55 332 151 333.19 153.8 335.37 L 148.05 341.12 C 146.86 340.41 145.48 340 144 340 C 142.52 340 141.14 340.41 139.95 341.12 L 134.24 335.41 C 137.03 333.23 140.46 332.03 144 332 Z M 156.63 338.2 C 158.81 341 159.99 344.45 160 348 C 159.97 351.54 158.77 354.97 156.59 357.76 L 150.88 352.05 C 151.59 350.86 152 349.48 152 348 C 152 346.52 151.59 345.14 150.88 343.95 Z M 137.12 343.95 C 136.41 345.14 136 346.52 136 348 C 136 349.48 136.41 350.86 137.12 352.05 L 131.41 357.76 C 129.23 354.97 128.03 351.54 128 348 C 128.03 344.46 129.23 341.03 131.41 338.24 Z M 144 344 C 146.21 344 148 345.79 148 348 C 148 350.21 146.21 352 144 352 C 141.79 352 140 350.21 140 348 C 140 345.79 141.79 344 144 344 Z M 139.95 354.88 C 141.14 355.59 142.52 356 144 356 C 145.48 356 146.86 355.59 148.05 354.88 L 153.76 360.59 C 150.97 362.77 147.54 363.97 144 364 C 140.46 363.97 137.03 362.77 134.24 360.59 Z"
+-                android:valueTo="M 132 140 C 127.57 140 124 143.57 124 148 L 124 208 C 124 212.43 127.57 216 132 216 L 156 216 C 160.43 216 164 212.43 164 208 L 164 148 C 164 143.57 160.43 140 156 140 Z M 132 144 C 134.21 144 136 145.79 136 148 C 136 150.21 134.21 152 132 152 C 129.79 152 128 150.21 128 148 C 128 145.79 129.79 144 132 144 Z M 144.01 144 C 146.22 144 148.01 145.79 148.01 148 C 148.01 150.21 146.22 152 144.01 152 C 141.8 152 140.01 150.21 140.01 148 C 140.01 145.79 141.8 144 144.01 144 Z M 156.02 144 C 158.23 144 160.02 145.79 160.02 148 C 160.02 150.21 158.23 152 156.02 152 C 153.81 152 152.02 150.21 152.02 148 C 152.02 145.79 153.81 144 156.02 144 Z M 132 156 C 134.21 156 136 157.79 136 160 C 136 162.21 134.21 164 132 164 C 129.79 164 128 162.21 128 160 C 128 157.79 129.79 156 132 156 Z M 144.01 156 C 146.22 156 148.01 157.79 148.01 160 C 148.01 162.21 146.22 164 144.01 164 C 141.8 164 140.01 162.21 140.01 160 C 140.01 157.79 141.8 156 144.01 156 Z M 156.02 156 C 158.23 156 160.02 157.79 160.02 160 C 160.02 162.21 158.23 164 156.02 164 C 153.81 164 152.02 162.21 152.02 160 C 152.02 157.79 153.81 156 156.02 156 Z M 132 168 C 134.21 168 136 169.79 136 172 C 136 174.21 134.21 176 132 176 C 129.79 176 128 174.21 128 172 C 128 169.79 129.79 168 132 168 Z M 144.01 168 C 146.22 168 148.01 169.79 148.01 172 C 148.01 174.21 146.22 176 144.01 176 C 141.8 176 140.01 174.21 140.01 172 C 140.01 169.79 141.8 168 144.01 168 Z M 156.02 168 C 158.23 168 160.02 169.79 160.02 172 C 160.02 174.21 158.23 176 156.02 176 C 153.81 176 152.02 174.21 152.02 172 C 152.02 169.79 153.81 168 156.02 168 Z M 144 180 C 147.55 180 151 181.19 153.8 183.37 L 148.05 189.12 C 146.86 188.41 145.48 188 144 188 C 142.52 188 141.14 188.41 139.95 189.12 L 134.24 183.41 C 137.03 181.23 140.46 180.03 144 180 Z M 156.63 186.2 C 158.81 189 159.99 192.45 160 196 C 159.97 199.54 158.77 202.97 156.59 205.76 L 150.88 200.05 C 151.59 198.86 152 197.48 152 196 C 152 194.52 151.59 193.14 150.88 191.95 Z M 137.12 191.95 C 136.41 193.14 136 194.52 136 196 C 136 197.48 136.41 198.86 137.12 200.05 L 131.41 205.76 C 129.23 202.97 128.03 199.54 128 196 C 128.03 192.46 129.23 189.03 131.41 186.24 Z M 144 192 C 146.21 192 148 193.79 148 196 C 148 198.21 146.21 200 144 200 C 141.79 200 140 198.21 140 196 C 140 193.79 141.79 192 144 192 Z M 139.95 202.88 C 141.14 203.59 142.52 204 144 204 C 145.48 204 146.86 203.59 148.05 202.88 L 153.76 208.59 C 150.97 210.77 147.54 211.97 144 212 C 140.46 211.97 137.03 210.77 134.24 208.59 Z"
+-                android:valueType="pathType"
+-                android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-        </aapt:attr>
+-    </target>
+-    <target android:name="screen">
+-        <aapt:attr name="android:animation">
+-            <objectAnimator
+-                android:propertyName="pathData"
+-                android:duration="300"
+-                android:valueFrom="M 8.62 300 L -42.15 300 C -61 300 -76 284.64 -76 265.33 L -76 22.67 C -76 3.36 -61.01 -12 -42.15 -12 L 330.15 -12 C 349.01 -12 364 3.36 364 22.67 L 364 265.33 C 364 284.64 349.01 300 330.15 300 L 279.38 300"
+-                android:valueTo="M 112 156 L 100 156 C 95.54 156 92 152.46 92 148 L 92 92 C 92 87.54 95.54 84 100 84 L 188 84 C 192.46 84 196 87.54 196 92 L 196 148 C 196 152.46 192.46 156 188 156 L 176 156"
+-                android:valueType="pathType"
+-                android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-        </aapt:attr>
+-    </target>
+-    <target android:name="wave_1">
+-        <aapt:attr name="android:animation">
+-            <set>
+-                <objectAnimator
+-                    android:propertyName="pathData"
+-                    android:startOffset="200"
+-                    android:duration="300"
+-                    android:valueFrom="M 141.53 294.52 C 142.9 293.15 145.11 293.15 146.48 294.52"
+-                    android:valueTo="M 141.53 142.52 C 142.9 141.15 145.11 141.15 146.48 142.52"
+-                    android:valueType="pathType"
+-                    android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-                <objectAnimator
+-                    android:propertyName="pathData"
+-                    android:startOffset="500"
+-                    android:duration="200"
+-                    android:valueFrom="M 141.53 142.52 C 142.9 141.15 145.11 141.15 146.48 142.52"
+-                    android:valueTo="M 121.373 117.373 C 133.869 104.876 154.131 104.876 166.627 117.373"
+-                    android:valueType="pathType"
+-                    android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-                <objectAnimator
+-                    android:propertyName="strokeWidth"
+-                    android:startOffset="500"
+-                    android:duration="200"
+-                    android:valueFrom="1"
+-                    android:valueTo="8"
+-                    android:valueType="floatType"
+-                    android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-            </set>
+-        </aapt:attr>
+-    </target>
+-    <target android:name="wave_2">
+-        <aapt:attr name="android:animation">
+-            <set>
+-                <objectAnimator
+-                    android:propertyName="pathData"
+-                    android:startOffset="200"
+-                    android:duration="300"
+-                    android:valueFrom="M 141.53 294.52 C 142.9 293.15 145.11 293.15 146.48 294.52"
+-                    android:valueTo="M 141.53 142.52 C 142.9 141.15 145.11 141.15 146.48 142.52"
+-                    android:valueType="pathType"
+-                    android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-                <objectAnimator
+-                    android:propertyName="pathData"
+-                    android:startOffset="600"
+-                    android:duration="200"
+-                    android:valueFrom="M 141.53 142.52 C 142.9 141.15 145.11 141.15 146.48 142.52"
+-                    android:valueTo="M 132.686 128.686 C 138.935 122.438 149.065 122.438 155.314 128.686"
+-                    android:valueType="pathType"
+-                    android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-                <objectAnimator
+-                    android:propertyName="strokeWidth"
+-                    android:startOffset="600"
+-                    android:duration="200"
+-                    android:valueFrom="1"
+-                    android:valueTo="8"
+-                    android:valueType="floatType"
+-                    android:interpolator="@android:interpolator/fast_out_slow_in"/>
+-            </set>
+-        </aapt:attr>
+-    </target>
+-</animated-vector>
++                android:pathData="M593,-80q-24,0 -46,-9t-39,-26L304,-320l33,-34q14,-14 34,-19t40,0l69,20v-287q0,-17 11.5,-28.5T520,-680q17,0 28.5,11.5T560,-640v393l-98,-28 103,103q6,6 13,9t15,3h167q33,0 56.5,-23.5T840,-240v-160q0,-17 11.5,-28.5T880,-440q17,0 28.5,11.5T920,-400v160q0,66 -47,113T760,-80H593ZM600,-360v-160q0,-17 11.5,-28.5T640,-560q17,0 28.5,11.5T680,-520v160h-80ZM720,-360v-120q0,-17 11.5,-28.5T760,-520q17,0 28.5,11.5T800,-480v120h-80ZM760,-160H565h195ZM160,-200q-33,0 -56.5,-23.5T80,-280v-480q0,-33 23.5,-56.5T160,-840h600q33,0 56.5,23.5T840,-760v160h-80v-160H160v480h72l79,80H160Z" />
++        </group>
++    </group>
++</vector>
+diff --git a/app/src/main/res/drawable/notification_icon.xml b/app/src/main/res/drawable/notification_icon.xml
+index 6ee88f3..e96a146 100644
+--- a/app/src/main/res/drawable/notification_icon.xml
++++ b/app/src/main/res/drawable/notification_icon.xml
+@@ -1,38 +1,11 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+     android:width="24dp"
+     android:height="24dp"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-  <path
+-      android:pathData="m9.883,10.588c-0.782,0 -1.412,0.63 -1.412,1.412L8.471,22.588C8.471,23.37 9.101,24 9.883,24h4.235c0.782,0 1.412,-0.63 1.412,-1.412L15.53,12c0,-0.782 -0.63,-1.412 -1.412,-1.412zM9.883,11.294c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM12.002,11.294c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM14.122,11.294c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM9.883,13.412c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM12.002,13.412c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM14.122,13.412c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM9.883,15.529c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM12.002,15.529c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM14.122,15.529c0.39,0 0.706,0.316 0.706,0.706 0,0.39 -0.316,0.706 -0.706,0.706 -0.39,0 -0.706,-0.316 -0.706,-0.706 0,-0.39 0.316,-0.706 0.706,-0.706zM12,17.647c0.627,0 1.235,0.21 1.73,0.594l-1.015,1.015c-0.21,-0.125 -0.455,-0.197 -0.716,-0.197 -0.261,0 -0.505,0.072 -0.716,0.197l-1.007,-1.007c0.492,-0.386 1.097,-0.598 1.722,-0.602zM14.23,18.74c0.385,0.495 0.594,1.104 0.594,1.73 -0.005,0.625 -0.216,1.231 -0.602,1.722L13.215,21.186c0.125,-0.21 0.197,-0.455 0.197,-0.716 0,-0.261 -0.072,-0.505 -0.197,-0.716zM9.779,18.748 L10.786,19.755c-0.125,0.21 -0.197,0.455 -0.197,0.716 0,0.261 0.072,0.505 0.197,0.716L9.779,22.193C9.393,21.701 9.182,21.096 9.177,20.471c0.004,-0.625 0.216,-1.231 0.602,-1.722zM12,19.765A0.706,0.706 0,0 1,12.706 20.471,0.706 0.706,0 0,1 12,21.176 0.706,0.706 0,0 1,11.295 20.471,0.706 0.706,0 0,1 12,19.765ZM11.285,21.685c0.21,0.125 0.455,0.197 0.716,0.197 0.261,0 0.505,-0.072 0.716,-0.197l1.007,1.007c-0.492,0.386 -1.097,0.598 -1.722,0.602 -0.625,-0.004 -1.231,-0.216 -1.722,-0.602z"
+-      android:strokeLineJoin="round"
+-      android:strokeWidth="0"
+-      android:fillColor="#ffffff"
+-      android:strokeColor="#00000000"
+-      android:fillType="evenOdd"
+-      android:strokeLineCap="round"/>
+-  <path
+-      android:pathData="M6.353,13.412H4.236c-0.786,0 -1.412,-0.625 -1.412,-1.412V2.118c0,-0.786 0.625,-1.412 1.412,-1.412H19.765c0.786,0 1.412,0.625 1.412,1.412v9.882c0,0.786 -0.625,1.412 -1.412,1.412h-2.118"
+-      android:strokeLineJoin="round"
+-      android:strokeWidth="1.4"
+-      android:fillColor="#00000000"
+-      android:strokeColor="#ffffff"
+-      android:fillType="evenOdd"
+-      android:strokeLineCap="round"/>
+-  <path
+-      android:pathData="m8.007,6.595c2.205,-2.205 5.781,-2.205 7.986,0"
+-      android:strokeLineJoin="round"
+-      android:strokeWidth="1.4"
+-      android:fillColor="#00000000"
+-      android:strokeColor="#ffffff"
+-      android:fillType="evenOdd"
+-      android:strokeLineCap="round"/>
+-  <path
+-      android:pathData="m10.004,8.592c1.103,-1.103 2.89,-1.103 3.993,-0"
+-      android:strokeLineJoin="round"
+-      android:strokeWidth="1.4"
+-      android:fillColor="#00000000"
+-      android:strokeColor="#ffffff"
+-      android:fillType="evenOdd"
+-      android:strokeLineCap="round"/>
++    android:viewportWidth="960"
++    android:viewportHeight="960">
++    <group android:translateY="960">
++        <path
++            android:fillColor="#ffffff"
++            android:pathData="M593,-80q-24,0 -46,-9t-39,-26L304,-320l33,-34q14,-14 34,-19t40,0l69,20v-287q0,-17 11.5,-28.5T520,-680q17,0 28.5,11.5T560,-640v393l-98,-28 103,103q6,6 13,9t15,3h167q33,0 56.5,-23.5T840,-240v-160q0,-17 11.5,-28.5T880,-440q17,0 28.5,11.5T920,-400v160q0,66 -47,113T760,-80H593ZM600,-360v-160q0,-17 11.5,-28.5T640,-560q17,0 28.5,11.5T680,-520v160h-80ZM720,-360v-120q0,-17 11.5,-28.5T760,-520q17,0 28.5,11.5T800,-480v120h-80ZM760,-160H565h195ZM160,-200q-33,0 -56.5,-23.5T80,-280v-480q0,-33 23.5,-56.5T160,-840h600q33,0 56.5,23.5T840,-760v160h-80v-160H160v480h72l79,80H160Z" />
++    </group>
+ </vector>
+diff --git a/app/src/main/res/values-ar-rSA/strings.xml b/app/src/main/res/values-ar-rSA/strings.xml
+index 73c859d..81c8be7 100644
+--- a/app/src/main/res/values-ar-rSA/strings.xml
++++ b/app/src/main/res/values-ar-rSA/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">جهاز تحكم عن بعد</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="open">أفتح</string>
+     <string name="close">أغلق</string>
+     <string name="error">خطأ</string>
+diff --git a/app/src/main/res/values-bg/strings.xml b/app/src/main/res/values-bg/strings.xml
+index 2fa74fa..27968db 100644
+--- a/app/src/main/res/values-bg/strings.xml
++++ b/app/src/main/res/values-bg/strings.xml
+@@ -118,7 +118,7 @@
+     <string name="help_remote_control_buttons_are_not_working_title">Бутони за дистанционно управление</string>
+     <string name="help_remote_control_buttons_are_not_working_message">Ако клавиатурата, мишката или определени бутони не функционират, следвайте инструкциите по-долу:</string>
+     <string name="help_remote_control_buttons_are_not_working_check_3">• Раздвоете устройствата както на това устройство, така и на отдалеченото устройство.</string>
+-    <string name="app_name">BT Дистанционно</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="bluetooth_permission_not_granted">Разрешението не е дадено</string>
+     <string name="bluetooth_disabled_message">Bluetooth на вашето устройство трябва да е активиран, за да се свържете с отдалеченото устройство.</string>
+     <string name="pairing_from_a_remote_device_step_4_content">Ако сте изпълнили всички предишни стъпки, сдвояването е било успешно и сте прекъснали връзката между двете устройства, можете да изберете бутона \"%1$s\". Отдалеченото устройство трябва да се появи в списъка със сдвоени устройства. Изберете го, за да установите връзката чрез HID протокола.</string>
+@@ -141,7 +141,7 @@
+     <string name="standby">В режим на готовност</string>
+     <string name="mouse_click_left">Кликнете с левия бутон</string>
+     <string name="help_missing_device_message">Ако отдалеченото устройство не се показва в списъка със сдвоени устройства, трябва да го сдвоите, като натиснете иконата в горната лента.</string>
+-    <string name="help_device_failed_connection_check_1">• Уверете се, че дистанционното устройство работи с Android или Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Уверете се, че дистанционното устройство работи с Android или macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_remote_control_buttons_are_not_working_check_4">• След това сдвоете отново двете устройства с това приложение.</string>
+     <string name="mouse_pad_tap">Докоснете</string>
+     <string name="help_info_message">Ако имате някакви проблеми, моля, проверете раздела за помощ.</string>
+diff --git a/app/src/main/res/values-ca/strings.xml b/app/src/main/res/values-ca/strings.xml
+index 3b0d614..7363039 100644
+--- a/app/src/main/res/values-ca/strings.xml
++++ b/app/src/main/res/values-ca/strings.xml
+@@ -83,7 +83,7 @@
+     <string name="disabled_automatic_connection_message">Voleu desactivar la connexió automàtica?</string>
+     <string name="bluetooth_device_disconnecting_message">S’està desconnectant «%1$s»…</string>
+     <string name="keyboard">Teclat</string>
+-    <string name="app_name">Telecomanda BT</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="automatic_connect">Connexió automàtica</string>
+     <string name="bluetooth_failed_try_again">Torneu-ho a intentar.</string>
+     <string name="enter_bluetooth_address_manually">Introduïu l’adreça Bluetooth manualment</string>
+diff --git a/app/src/main/res/values-cs/strings.xml b/app/src/main/res/values-cs/strings.xml
+index f1c2b89..d75a6ee 100644
+--- a/app/src/main/res/values-cs/strings.xml
++++ b/app/src/main/res/values-cs/strings.xml
+@@ -8,7 +8,7 @@
+         If you choose to translate it, ensure that the name is 11 characters or fewer if possible.
+         If the text exceeds 11 characters, it's not a problem, but it may not display entirely in all launchers.
+     -->
+-    <string name="app_name">BT Ovladač</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="close">Zavřít</string>
+     <string name="error">Error</string>
+     <!-- Bluetooth Support -->
+@@ -113,7 +113,7 @@
+     <string name="help_missing_device_message">Jestliže se zařízení nenachází v seznamu spárovaných zařízení, je třeba jej spárovat stiknutím ikony Bluetooth v horní liště.</string>
+     <string name="help_device_failed_connection_title">Připojení selhalo</string>
+     <string name="help_device_failed_connection_message_1">Pokud se nejste schopni připojit k zařízení, řiďtě se prosím následujícími pokyny:</string>
+-    <string name="help_device_failed_connection_check_1">• Ujistěte se, že na vzdáleném zařízení běží Android nebo Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Ujistěte se, že na vzdáleném zařízení běží Android nebo macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Ujistěte se, že na vzdáleném zařízení je zapnuto Bluetooth.</string>
+     <string name="help_device_failed_connection_check_3">• Ujistěte se, že zařízení je v dosahu.</string>
+     <string name="help_device_failed_connection_check_4">• Zkuste se připojit vícekrát.</string>
+diff --git a/app/src/main/res/values-de/strings.xml b/app/src/main/res/values-de/strings.xml
+index fc557cf..6e157f3 100644
+--- a/app/src/main/res/values-de/strings.xml
++++ b/app/src/main/res/values-de/strings.xml
+@@ -79,7 +79,7 @@
+     <string name="mute">Stummschalten</string>
+     <string name="home">Zuhause</string>
+     <string name="back">Zurück</string>
+-    <string name="app_name">BT-Fernbedienung</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="standby">Bereitschaft</string>
+     <string name="help_remote_control_buttons_are_not_working_title">Tasten der Fernbedienung</string>
+     <string name="bluetooth_failed_try_again">Bitte versuche es noch einmal.</string>
+@@ -89,7 +89,7 @@
+     <string name="help_select_device_from_list">Wähle das Gerät, mit dem du eine Verbindung herstellen möchtest, aus der Liste der gekoppelten Geräte aus.</string>
+     <string name="help_missing_device_message">Wenn das entfernte Gerät nicht in der Liste der gekoppelten Geräte erscheint, musst du es koppeln, indem du auf das Symbol in der oberen Leiste drückst.</string>
+     <string name="help_device_failed_connection_message_1">Falls du dich nicht zur Gegenstelle verbinden kannst, stelle sicher, dass du der unten stehenden Anleitung folgst:</string>
+-    <string name="help_device_failed_connection_check_1">• Stelle sicher, dass die Gegenstelle Android oder Android TV benutzt.</string>
++    <string name="help_device_failed_connection_check_1">• Stelle sicher, dass die Gegenstelle Android oder macOS/iOS/iPadOS/tvOS/Windows/Linux benutzt.</string>
+     <string name="help_device_failed_connection_check_2">• Stelle sicher, dass die Gegenstelle Bluetooth aktiviert hat.</string>
+     <string name="help_device_failed_connection_check_3">• Stelle sicher, dass beide Geräte nach genug beieinander sind.</string>
+     <string name="help_device_failed_connection_check_4">• Versuche mehrmals, dich zu verbinden.</string>
+diff --git a/app/src/main/res/values-el/strings.xml b/app/src/main/res/values-el/strings.xml
+index 7e1e4c5..6ee875b 100644
+--- a/app/src/main/res/values-el/strings.xml
++++ b/app/src/main/res/values-el/strings.xml
+@@ -8,7 +8,7 @@
+         If you choose to translate it, ensure that the name is 11 characters or fewer if possible.
+         If the text exceeds 11 characters, it's not a problem, but it may not display entirely in all launchers.
+     -->
+-    <string name="app_name">Χειριστήριο BT</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="close">Κλείσιμο</string>
+     <string name="error">Σφάλμα</string>
+     <string name="retry">Επανάληψη</string>
+@@ -133,7 +133,7 @@
+     <string name="help_missing_device_message">Εάν η απομακρυσμένη συσκευή δεν εμφανίζεται στη λίστα των συζευγμένων συσκευών, πρέπει να την αντιστοιχίσετε πατώντας το εικονίδιο στην επάνω γραμμή.</string>
+     <string name="help_device_failed_connection_title">Αποτυχία σύνδεσης</string>
+     <string name="help_device_failed_connection_message_1">Εάν δεν μπορείτε να συνδεθείτε στην απομακρυσμένη συσκευή, φροντίστε να ακολουθήσετε τις παρακάτω οδηγίες:</string>
+-    <string name="help_device_failed_connection_check_1">• Βεβαιωθείτε ότι η απομακρυσμένη συσκευή λειτουργεί σε Android ή Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Βεβαιωθείτε ότι η απομακρυσμένη συσκευή λειτουργεί σε Android ή macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Βεβαιωθείτε ότι η λειτουργία Bluetooth είναι ενεργοποιημένη στην απομακρυσμένη συσκευή.</string>
+     <string name="help_device_failed_connection_check_3">• Βεβαιωθείτε ότι και οι δύο συσκευές είναι αρκετά κοντά η μία στην άλλη.</string>
+     <string name="help_device_failed_connection_check_4">• Δοκιμάστε να συνδεθείτε πολλές φορές.</string>
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index 82d4255..4e7c111 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -65,7 +65,7 @@
+     <string name="keyboard_language_info">Asegúrate de que el idioma del teclado seleccionado coincida con el idioma configurado en el dispositivo remoto.</string>
+     <string name="bluetooth_disabled_message">El Bluetooth de tu dispositivo debe estar activado para conectar con el dispositivo remoto.</string>
+     <string name="bluetooth_pairing_device_not_found">No se ha detectado ningún dispositivo.</string>
+-    <string name="app_name">BT Remoto</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="theme_black">El tema oscuro usa negro puro</string>
+     <string name="mute">Silenciar</string>
+     <string name="home">Inicio</string>
+@@ -87,7 +87,7 @@
+     <string name="notification_channel_name">Conexión Bluetooth HID</string>
+     <string name="help_device_failed_connection_title">Fallo de conexión</string>
+     <string name="help_device_failed_connection_message_1">Si no puedes conectarte al dispositivo remoto, sigue las instrucciones que se indican a continuación:</string>
+-    <string name="help_device_failed_connection_check_1">- Asegúrese de que el dispositivo remoto funciona con Android o Android TV.</string>
++    <string name="help_device_failed_connection_check_1">- Asegúrese de que el dispositivo remoto funciona con Android o macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">- Asegúrese de que la función Bluetooth está activada en el dispositivo remoto.</string>
+     <string name="help_device_failed_connection_check_4">- Intenta conectarte varias veces.</string>
+     <string name="help_device_failed_connection_message_2">Si a pesar de estas comprobaciones sigue sin poder conectarse al dispositivo remoto, proceda como se indica a continuación:</string>
+diff --git a/app/src/main/res/values-fa/strings.xml b/app/src/main/res/values-fa/strings.xml
+index 9308656..77c97ca 100644
+--- a/app/src/main/res/values-fa/strings.xml
++++ b/app/src/main/res/values-fa/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">بلوتوثی ریموت</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="open">بازکردن</string>
+     <string name="close">بستن</string>
+     <string name="error">خطا</string>
+diff --git a/app/src/main/res/values-fil/strings.xml b/app/src/main/res/values-fil/strings.xml
+index f59200b..1df4012 100644
+--- a/app/src/main/res/values-fil/strings.xml
++++ b/app/src/main/res/values-fil/strings.xml
+@@ -44,7 +44,7 @@
+     <string name="permission">Pahintulot</string>
+     <string name="bluetooth_permission_not_granted">Hindi binigay ang pahintulot</string>
+     <string name="bluetooth_permission_message">Kailangan mong pahintulutan ang access sa Bluetooth.</string>
+-    <string name="app_name">BT Remote</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="bluetooth_failed_to_register_app_message">Nabigong i-rehistro ang application. Mangyaring siguraduhin na walang ibang Bluetooth na serbisyo ay tumatakbo sa background. Kung nagpapatuloy ang error, posible na ang proseso ng Bluetooth ay nagambala nang hindi inaasahan. Para ayusin ang isyu na ito, paki-disable ang Bluetooth sa iyong device, at muling i-enable.</string>
+     <string name="help_select_device_from_list">Piliin ang device na gusto mong kumonekta sa listahan ng mga nakapares na device.</string>
+     <string name="bluetooth_enabled_button">I-enable ang Bluetooth</string>
+@@ -97,7 +97,7 @@
+     <string name="help_missing_device_title">Nawawalang device</string>
+     <string name="help_missing_device_message">Kung hindi lumalabas ang remote device sa listahan ng mga nakapares na device, kailangan mong ipares sa pamamagitan ng pagpindot ng icon sa top bar.</string>
+     <string name="help_device_failed_connection_title">Nabigo ang koneksyon</string>
+-    <string name="help_device_failed_connection_check_1">• Siguraduhin na ang remote device ay tumatakbo sa Android o Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Siguraduhin na ang remote device ay tumatakbo sa Android o macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Siguraduhin na ang Bluetooth ay naka-enable sa remote device.</string>
+     <string name="help_device_failed_connection_check_3">• Siguraduhin na parehong magkalapit ang mga device.</string>
+     <string name="help_device_failed_connection_check_4">• Siguraduhing kumonekta ng maraming beses.</string>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index b065d31..097129f 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -8,7 +8,7 @@
+         If you choose to translate it, ensure that the name is 11 characters or fewer if possible.
+         If the text exceeds 11 characters, it's not a problem, but it may not display entirely in all launchers.
+     -->
+-    <string name="app_name">BT Remote</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="open">Ouvrir</string>
+     <string name="close">Fermer</string>
+     <string name="error">Erreur</string>
+@@ -224,7 +224,7 @@
+     <string name="help_missing_device_message">Si l\'appareil distant ne s\'affiche pas dans la liste des appareils enregistrés, vous devez l\'associer en appuyant sur l\'icône présente dans la barre supérieure.</string>
+     <string name="help_device_failed_connection_title">Échec de la connexion</string>
+     <string name="help_device_failed_connection_message_1">Si vous ne parvenez pas à vous connecter à l\'appareil distant, veuillez vous assurer de suivre les instructions ci-dessous :</string>
+-    <string name="help_device_failed_connection_check_1">• Vérifiez que l\'appareil distant fonctionne sous Android ou Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Vérifiez que l\'appareil distant fonctionne sous Android ou macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Vérifiez que la fonction Bluetooth est activée sur l\'appareil distant.</string>
+     <string name="help_device_failed_connection_check_3">• Assurez-vous que les deux appareils sont suffisamment proches l\'un de l\'autre.</string>
+     <string name="help_device_failed_connection_check_4">• Essayez de vous reconnecter plusieurs fois.</string>
+diff --git a/app/src/main/res/values-iw/strings.xml b/app/src/main/res/values-iw/strings.xml
+index bb2badd..88f01e6 100644
+--- a/app/src/main/res/values-iw/strings.xml
++++ b/app/src/main/res/values-iw/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">שלט BT</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="close">סגור</string>
+     <string name="error">שגיאה</string>
+     <string name="retry">נסה שנית</string>
+diff --git a/app/src/main/res/values-nl/strings.xml b/app/src/main/res/values-nl/strings.xml
+index 98cba32..9be078c 100644
+--- a/app/src/main/res/values-nl/strings.xml
++++ b/app/src/main/res/values-nl/strings.xml
+@@ -11,7 +11,7 @@
+     <string name="help_remote_control_buttons_are_not_working_check_4">• Koppel ze opnieuw met behulp van deze app.</string>
+     <string name="keyboard_language_info">Let op: zorg ervoor dat de gekozen toetsenbordtaal overeenkomt met die van het externe apparaat.</string>
+     <string name="help_pairing_device_failed_connection_message_1">Als beide apparaten gekoppeld zijn, maar je geen verbinding kunt maken, volg dan onderstaande instructies:</string>
+-    <string name="app_name">BT-afstandsbediening</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="close">Sluiten</string>
+     <string name="error">Foutmelding</string>
+     <string name="retry">Opnieuw proberen</string>
+@@ -100,7 +100,7 @@
+     <string name="help_missing_device_title">Ontbrekend apparaat</string>
+     <string name="help_device_failed_connection_title">Verbinding mislukt</string>
+     <string name="help_device_failed_connection_message_1">Als je geen verbinding kunt maken met het externe apparaat, volg dan onderstaande instructies:</string>
+-    <string name="help_device_failed_connection_check_1">• Controleer of het externe apparaat gebruikmaakt van Android of Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Controleer of het externe apparaat gebruikmaakt van Android of macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_4">• Probeer meermaals verbinding te maken.</string>
+     <string name="help_device_failed_connection_message_2">Als het daarna nog niet lukt, volg dan deze stappen:</string>
+     <string name="help_device_failed_connection_check_5">• Ontkoppel beide apparaten, zowel op dit als op het externe apparaat.</string>
+diff --git a/app/src/main/res/values-pl/strings.xml b/app/src/main/res/values-pl/strings.xml
+index 4ad4c21..fd9db0b 100644
+--- a/app/src/main/res/values-pl/strings.xml
++++ b/app/src/main/res/values-pl/strings.xml
+@@ -27,7 +27,7 @@
+     <string name="settings">Ustawienia</string>
+     <string name="appearance">Wygląd</string>
+     <string name="send">Wyślij</string>
+-    <string name="app_name">Pilot BT</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="remote">Pilot</string>
+     <string name="keyboard_french">Francuski</string>
+     <string name="delete">Usuń</string>
+@@ -71,7 +71,7 @@
+     <string name="help_remote_control_buttons_are_not_working_check_4">• Następnie ponownie sparuj oba urządzenia za pomocą tej aplikacji.</string>
+     <string name="help_device_failed_connection_title">Niepowodzenie połączenia</string>
+     <string name="help_device_failed_connection_message_1">Jeśli nie możesz połączyć się z urządzeniem, postępuj zgodnie z poniższymi instrukcjami:</string>
+-    <string name="help_device_failed_connection_check_1">• Upewnij się, że urządzenie, z którym chcesz się połączyć działa w systemie Android lub Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Upewnij się, że urządzenie, z którym chcesz się połączyć działa w systemie Android lub macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Upewnij się, że Bluetooth jest włączony na tamtym urządzeniu.</string>
+     <string name="bluetooth_failed_try_again">Spróbuj ponownie.</string>
+     <string name="dynamic_colors">Dynamiczne kolory</string>
+diff --git a/app/src/main/res/values-pt-rBR/strings.xml b/app/src/main/res/values-pt-rBR/strings.xml
+index 1a581c5..53f64ba 100644
+--- a/app/src/main/res/values-pt-rBR/strings.xml
++++ b/app/src/main/res/values-pt-rBR/strings.xml
+@@ -2,7 +2,7 @@
+ <resources>
+     <string name="help_pairing_missing_device_message_1">Se o dispositivo que você deseja emparelhar não aparece, siga as instruções abaixo:</string>
+     <string name="help_pairing_missing_device_check_2">• Certifique-se que a visibilidade Bluetooth está ativada no dispositivo remoto.</string>
+-    <string name="app_name">Controle BT</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="help_device_failed_connection_check_2">• Certifique-se que o Bluetooth está ativado no dispositivo remoto.</string>
+     <string name="help_device_failed_connection_check_3">• Certifique-se que ambos dispositivos estão suficientemente perto um do outro.</string>
+     <string name="help_pairing_missing_device_check_location_for_android_11_or_less">• Certifique-se que os serviços de localização estão ativados no seu dispositivo.</string>
+@@ -29,7 +29,7 @@
+     <string name="help_select_device_from_list">Selecione o dispositivo que deseja se conectar da lista de dispositivos emparelhados.</string>
+     <string name="help_device_failed_connection_check_6">• Emparelhe os dois dispositivos novamente pressionando o ícone localizado na barra superior.</string>
+     <string name="help_remote_control_buttons_are_not_working_check_3">* Desemparelhe os dispositivos, tanto neste dispositivo como no remoto.</string>
+-    <string name="help_device_failed_connection_check_1">• Certifique-se que o dispositivo remoto opera usando Android ou Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Certifique-se que o dispositivo remoto opera usando Android ou macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="bluetooth_permission_button">Autorizar</string>
+     <string name="activation">Ativação</string>
+     <string name="bluetooth_disabled_info">Bluetooth desativado</string>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+index 4ee4ca3..9fb7249 100644
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -8,7 +8,7 @@
+         If you choose to translate it, ensure that the name is 11 characters or fewer if possible.
+         If the text exceeds 11 characters, it's not a problem, but it may not display entirely in all launchers.
+     -->
+-    <string name="app_name">Пульт ДУ по Bluetooth</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="close">Закрыть</string>
+     <string name="error">Ошибка</string>
+     <!-- Bluetooth Support -->
+@@ -112,7 +112,7 @@
+     <string name="help_missing_device_message">Если удалённое устройство не отображается в списке сопряжённых устройств, необходимо выполнить его сопряжение, нажав на значок в верхней панели.</string>
+     <string name="help_device_failed_connection_title">Сбой подключения</string>
+     <string name="help_device_failed_connection_message_1">Если вы не можете подключиться к удалённому устройству, следуйте приведенным ниже инструкциям:</string>
+-    <string name="help_device_failed_connection_check_1">• Убедитесь, что удалённое устройство работает на Android или Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Убедитесь, что удалённое устройство работает на Android или macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Убедитесь, что на удалённом устройстве включена функция Bluetooth.</string>
+     <string name="help_device_failed_connection_check_3">• Убедитесь, что оба устройства находятся достаточно близко друг к другу.</string>
+     <string name="help_device_failed_connection_check_4">• Попробуйте подключиться несколько раз.</string>
+diff --git a/app/src/main/res/values-tr/strings.xml b/app/src/main/res/values-tr/strings.xml
+index 0564518..77270b8 100644
+--- a/app/src/main/res/values-tr/strings.xml
++++ b/app/src/main/res/values-tr/strings.xml
+@@ -2,7 +2,7 @@
+ <resources>
+     <string name="website">Web sitesi</string>
+     <string name="keyboard_language_info">Seçtiğiniz klavye dilinin uzak cihazda yapılandırılan dille eşleştiğinden emin olun.</string>
+-    <string name="help_device_failed_connection_check_1">• Uzak cihazın Android veya Android TV\'de çalıştığından emin olun.</string>
++    <string name="help_device_failed_connection_check_1">• Uzak cihazın Android veya macOS/iOS/iPadOS/tvOS/Windows/Linux\'de çalıştığından emin olun.</string>
+     <string name="help_device_failed_connection_message_2">Bu kontrollere rağmen hala uzaktaki cihaza bağlanamıyorsanız aşağıdaki adımları izleyin:</string>
+     <string name="help_pairing_missing_device_check_2">• Uzak cihazda Bluetooth görünürlüğünün etkinleştirildiğinden emin olun.</string>
+     <string name="help_pairing_connection_initialization_error_message_1">Her iki cihazı da başarıyla eşleştirdiyseniz ancak \"%1$s\" veya \"%2$s\" hatalarıyla karşılaşırsanız:</string>
+@@ -128,7 +128,7 @@
+     <string name="help_paring_select_device_from_list">Mevcut cihazlar listesinden eşleştirmek istediğiniz cihazı seçin.</string>
+     <string name="help_remote_control_buttons_are_not_working_check_3">• Hem bu cihazdaki hem de uzak cihazdaki cihazların eşleştirmesini kaldırın.</string>
+     <string name="help_keyboard_wrong_character_sent_message">Gönderilen karakterler yanlışsa uzak aygıttaki fiziksel klavyeyi uygulama ayarlarında seçilen dille eşleşecek şekilde yapılandırmanız gerekir.</string>
+-    <string name="app_name">BT Kumanda</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="keyboard_greek">Yunanca</string>
+     <string name="keyboard_turkish">Türkçe</string>
+     <string name="automatic_connect">Otomatik Bağlantı</string>
+diff --git a/app/src/main/res/values-uk/strings.xml b/app/src/main/res/values-uk/strings.xml
+index 8dfcaf8..9bcca00 100644
+--- a/app/src/main/res/values-uk/strings.xml
++++ b/app/src/main/res/values-uk/strings.xml
+@@ -171,9 +171,9 @@
+     <string name="help_device_failed_connection_check_4">• Пробуйте під\'єднатися кілька разів.</string>
+     <string name="help_pairing_missing_device_check_location_for_android_11_or_less">• Переконайтеся, що на вашому пристрої увімкнено служби місцезнаходження.</string>
+     <string name="help_pairing_device_failed_connection_message_1">Якщо успішно спарили обидва пристрої, але не можете під\'єднатися до віддаленого пристрою, будь ласка, дотримуйтесь наведених нижче інструкцій:</string>
+-    <string name="app_name">Пульт BT</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="pairing_from_a_remote_device_step_3_content_1">Якщо створення пари пройшло успішно, пристрій Android повинен автоматично під\'єднатися до пристрою пульта. Однак це з\'єднання не використовує протокол HID (Human Interface Device), що перешкоджає роботі пульта керування. Для вирішення цієї проблеми:</string>
+-    <string name="help_device_failed_connection_check_1">• Переконайтеся, що віддалений пристрій працює на Android або Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Переконайтеся, що віддалений пристрій працює на Android або macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_message_3">Якщо проблема не зникає, переконайтеся, що датчик Bluetooth ваших пристроїв не пошкоджений.</string>
+     <string name="help_pairing_missing_device_check_2">• Переконайтеся, що на віддаленому пристрої увімкнено видимість Bluetooth.</string>
+     <string name="pairing_from_a_remote_device_step_4_content">Якщо виконано всі попередні кроки, створення пари пройшло успішно, і від\'єднано обидва пристрої, можете натиснути кнопку \"%1$s\". Віддалений пристрій повинен з\'явитися у списку спарених пристроїв. Виберіть його, щоб встановити з\'єднання за протоколом HID.</string>
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index 6e6555d..596c217 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -8,7 +8,7 @@
+         If you choose to translate it, ensure that the name is 11 characters or fewer if possible.
+         If the text exceeds 11 characters, it's not a problem, but it may not display entirely in all launchers.
+     -->
+-    <string name="app_name">BT Remote</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="bluetooth_permission_denied_message">您已拒绝蓝牙访问。</string>
+     <string name="activation">激活</string>
+     <string name="bluetooth_disabled_message">必须启用设备上的蓝牙才能连接到远程设备。</string>
+@@ -83,7 +83,7 @@
+     <string name="help">帮助</string>
+     <string name="help_missing_device_title">缺少设备</string>
+     <string name="help_device_failed_connection_title">连接失败</string>
+-    <string name="help_device_failed_connection_check_1">• 确保远程设备在 Android 或 Android TV 上运行。</string>
++    <string name="help_device_failed_connection_check_1">• 确保远程设备在 Android 或 macOS/iOS/iPadOS/tvOS/Windows/Linux 上运行。</string>
+     <string name="help_device_failed_connection_check_2">• 确保已启用远程设备上的蓝牙。</string>
+     <string name="help_device_failed_connection_check_3">• 确保设备彼此距离足够近。</string>
+     <string name="help_device_failed_connection_check_4">• 尝试多连接几次。</string>
+@@ -117,6 +117,8 @@
+     <string name="help_device_failed_connection_message_1">如您无法连接远程设备，请遵循以下说明:</string>
+     <string name="bluetooth_device_disconnecting_message">正在断开“%1$s”…</string>
+     <string name="invert_mouse_scrolling_direction">反转滚动方向</string>
++    <string name="tap_and_drag_interval">轻点拖动判定间隔</string>
++    <string name="tap_and_drag_interval_info">第一次轻点后，在设定时间内再次按下，可以继续形成拖动或双击。时间越长，越容易触发拖动，但普通单击的释放时间也会相应延长。</string>
+     <string name="mouse_wheel_down">向下滚动</string>
+     <string name="help_missing_device_message">如果远程设备未出现在配对设备列表中，则需要按下顶部栏中的图标来配对。</string>
+     <string name="unpair">取消配对</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 2b2cb89..7e39300 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -8,7 +8,7 @@
+         If you choose to translate it, ensure that the name is 11 characters or fewer if possible.
+         If the text exceeds 11 characters, it's not a problem, but it may not display entirely in all launchers.
+     -->
+-    <string name="app_name">BT Remote</string>
++    <string name="app_name">Bluetooth Remote</string>
+     <string name="open">Open</string>
+     <string name="close">Close</string>
+     <string name="error">Error</string>
+@@ -115,6 +115,8 @@
+     <string name="mouse_pointer_speed">Pointer speed</string>
+     <string name="mouse_scroll_speed">Scroll speed</string>
+     <string name="invert_mouse_scrolling_direction">Invert the scrolling direction</string>
++    <string name="tap_and_drag_interval">Tap-and-drag interval</string>
++    <string name="tap_and_drag_interval_info">After a tap, a second touch within this interval can continue as a drag or a double click. Longer values make dragging easier but delay the release of a single click.</string>
+     <string name="use_the_gyroscope_to_control_the_mouse">Use the gyroscope to control the mouse</string>
+     <string name="keyboard_and_input_field">Keyboard and input field</string>
+     <string name="clear_input_field">Clear input field after sending text</string>
+@@ -244,7 +246,7 @@
+     <string name="help_missing_device_message">If the remote device does not appear in the list of paired devices, you need to pair it by pressing the icon in the top bar.</string>
+     <string name="help_device_failed_connection_title">Connection failure</string>
+     <string name="help_device_failed_connection_message_1">If you\'re unable to connect to the remote device, please make sure to follow the instructions below:</string>
+-    <string name="help_device_failed_connection_check_1">• Ensure that the remote device operates on Android or Android TV.</string>
++    <string name="help_device_failed_connection_check_1">• Ensure that the remote device operates on Android or macOS/iOS/iPadOS/tvOS/Windows/Linux.</string>
+     <string name="help_device_failed_connection_check_2">• Make sure that the Bluetooth function is enabled on the remote device.</string>
+     <string name="help_device_failed_connection_check_3">• Make sure that both devices are close enough to each other.</string>
+     <string name="help_device_failed_connection_check_4">• Try connecting several times.</string>
+-- 
+2.55.0.windows.3
+
