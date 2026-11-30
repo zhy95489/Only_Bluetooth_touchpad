@@ -50,19 +50,23 @@ Only Bluetooth Touchpad 是一个基于 Bluetooth Classic HID 的 Android 触控
 
 ## 项目构建
 
-项目沿用上游的 Submodule + patches 结构：Android 源码位于 `src` 子模块（Atharok/BtRemote），本项目的改动由 `patches/*.patch` 记录，`build.sh` 负责应用补丁、复制资源并写入版本信息。
+从 v1.0.0 之后，项目改为**单仓库自包含**结构：完整的 Android 源码直接位于 `src/`，不再依赖子模块或补丁。每次发布的源码都会随提交和标签一起保存。
 
 环境要求：
 
 - JDK 21
 - Android SDK（compileSdk 36 / targetSdk 36），已安装对应 Build Tools
-- Git（支持 submodule）
+- Git
 
 ```bash
-git clone --recurse-submodules https://github.com/zhy95489/Only_Bluetooth_touchpad.git
+git clone https://github.com/zhy95489/Only_Bluetooth_touchpad.git
 cd Only_Bluetooth_touchpad
-git submodule update --init --recursive
 ./build.sh
+```
+
+也可以手动构建：
+
+```bash
 cd src
 ./gradlew assembleDefaultDebug
 ```
@@ -70,12 +74,9 @@ cd src
 Windows PowerShell：
 
 ```powershell
-git clone --recurse-submodules https://github.com/zhy95489/Only_Bluetooth_touchpad.git
+git clone https://github.com/zhy95489/Only_Bluetooth_touchpad.git
 cd Only_Bluetooth_touchpad
-git submodule update --init --recursive
-.\build.sh
-cd src
-.\gradlew.bat assembleDefaultDebug
+.\src\gradlew.bat assembleDefaultDebug
 ```
 
 构建产物：
@@ -86,10 +87,25 @@ src/app/build/outputs/apk/default/debug/app-default-debug.apk
 
 说明：
 
-- `build.sh` 会依次应用 `patches/0001-support-pc.patch`、`0002-direct-input.patch`、`0003-read-keys.patch` 和 `0004-only-bluetooth-touchpad.patch`，因此不要在已打补丁的 `src` 上重复运行它。
+- `patches/` 目录保留为 v1.0.0 及之前的历史补丁存档，**当前构建不再使用**。
 - `local.properties` 不会被提交。本地构建请自行配置 `sdk.dir`，或设置 `ANDROID_HOME` 环境变量。
-- `versionName = 1.0.0`、`versionCode = 8` 由 `build.sh` 与 `src/app/build.gradle.kts` 共同保证。
+- 版本号 `versionName` / `versionCode` 直接在 `src/app/build.gradle.kts` 中维护；发版时随提交一起修改并打标签。
 - 第三方依赖保持各自原有许可证，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 版本与源码
+
+所有发布版本都用 Git 标签标记，标签对应的提交包含该版本的完整源码：
+
+```bash
+git tag -l                 # 查看所有版本
+git show v1.0.0            # 查看某个版本的提交信息
+git checkout v1.0.0        # 切换到该版本的源码
+```
+
+- `v1.0.0`：最初上传到本仓库的稳定版本，使用当时的 Submodule + patches 结构构建。该标签保持原样，可随时检出。
+- 自包含源码结构之后的版本：直接切换到对应标签即可读到当版全部源码，无需执行任何补丁脚本。
+
+开发新功能时直接在当前分支修改 `src/` 下的源码，提交后继续迭代；准备发版时更新版本号、打 `vX.Y.Z` 标签并推送即可。
 
 ## Credits
 

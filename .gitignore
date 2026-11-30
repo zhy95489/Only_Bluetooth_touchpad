@@ -1,1 +1,6 @@
 .DS_Store
+.workbuddy/
+/src/.idea/
+/src/.gradle/
+/src/local.properties
+/src/**/build/

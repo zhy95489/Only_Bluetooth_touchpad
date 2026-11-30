@@ -21,8 +21,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Resolve version
         run: |
@@ -42,17 +40,10 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Apply patches
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          chmod +x ./build.sh ./src/gradlew
-          ./build.sh
-
       - name: Build debug APK
         run: |
-          cd src
-          ./gradlew assembleDefaultDebug --stacktrace
+          chmod +x ./build.sh ./src/gradlew
+          ./build.sh assembleDefaultDebug
 
       - name: Prepare release asset
         run: |
@@ -68,24 +59,16 @@ jobs:
           body: |
             # Only Bluetooth Touchpad ${{ env.version }}
 
-            First stable release.
-
-            ## Features
-
-            - Bluetooth HID mouse / trackpad.
-            - Single-finger pointer movement.
-            - Single tap and double tap.
-            - Tap-and-drag support.
-            - Adjustable tap-and-drag timing.
-            - Two-finger right click.
-            - Two-finger scrolling.
-            - Portrait-oriented full-screen touchpad UI.
-            - Dark theme.
+            See the commit history since the previous tag for changes in this version.
 
             ## Download
 
             Download `OnlyBluetoothTouchpad.apk` from the release assets.
             This is a Debug build (no new signing key was created).
+
+            ## Source
+
+            The full source for this version is included in the tag `v${{ env.version }}` in this repository.
 
             ## Credits
 
